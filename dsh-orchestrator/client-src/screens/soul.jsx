@@ -452,7 +452,7 @@ function SoulHeader({ title, back, close }) {
     <header className="soul-head">
       <div className="soul-head-left">
         {back ? (
-          <a className="btn btn-ghost btn-sm rs-back" href={'#' + back.to}>
+          <a data-tip={'Назад: ' + back.label} className="btn btn-ghost btn-sm rs-back" href={'#' + back.to}>
             <Icon name="arrowLeft" />{back.label}
           </a>
         ) : null}
@@ -488,7 +488,7 @@ function RoleList({ selected, views, onSelect }) {
           const view = views[role.id]
           const filled = Boolean(view?.soul.trim())
           return (
-            <button
+            <button data-tip={'Открыть Соул роли ' + role.name + (filled ? '' : ' (пусто)')}
               key={role.id}
               className={'role-item' + (selected === role.id ? ' is-active' : '')}
               type="button"
@@ -517,7 +517,7 @@ function SoulEmpty({ onWrite }) {
     <div className="soul-empty" role="status">
       <span className="soul-empty-icon" aria-hidden="true"><Icon name="user" /></span>
       <p className="soul-empty-text">Соул роли пуст — агент получит только инжект</p>
-      <button className="btn btn-secondary btn-sm" type="button" onClick={onWrite}>
+      <button data-tip="Начать правку пустого Соула роли" className="btn btn-secondary btn-sm" type="button" onClick={onWrite}>
         <Icon name="plus" />Написать Соул
       </button>
     </div>
@@ -549,10 +549,10 @@ function MarkdownEditor({ value, onChange, label }) {
   return (
     <div className="md-editor rs-editor">
       <div className="md-toolbar" role="toolbar" aria-label="Форматирование Соула">
-        <button className="md-btn" type="button" aria-label="Жирный" onMouseDown={keepFocus} onClick={() => apply('bold')}>B</button>
-        <button className="md-btn" type="button" aria-label="Список" onMouseDown={keepFocus} onClick={() => apply('list')}><Icon name="list" /></button>
-        <button className="md-btn" type="button" aria-label="Код" onMouseDown={keepFocus} onClick={() => apply('code')}>{'</>'}</button>
-        <button className="md-btn" type="button" aria-label="Предпросмотр" aria-pressed={preview} onClick={() => setPreview((on) => !on)}><Icon name="eye" /></button>
+        <button data-tip="Жирный текст" className="md-btn" type="button" aria-label="Жирный" onMouseDown={keepFocus} onClick={() => apply('bold')}>B</button>
+        <button data-tip="Список" className="md-btn" type="button" aria-label="Список" onMouseDown={keepFocus} onClick={() => apply('list')}><Icon name="list" /></button>
+        <button data-tip="Код" className="md-btn" type="button" aria-label="Код" onMouseDown={keepFocus} onClick={() => apply('code')}>{'</>'}</button>
+        <button data-tip={preview ? 'Скрыть предпросмотр' : 'Показать предпросмотр markdown'} className="md-btn" type="button" aria-label="Предпросмотр" aria-pressed={preview} onClick={() => setPreview((on) => !on)}><Icon name="eye" /></button>
       </div>
       {preview ? (
         <div className="md-preview" aria-label={'Предпросмотр: ' + label}><MarkdownBlocks text={value} /></div>
@@ -584,7 +584,7 @@ function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }
               <div className="insert-meta">
                 <span className="insert-author">{item.author}</span>
                 <span className="insert-time">{relativeTime(item.ts)}</span>
-                <button
+                <button data-tip={'Убрать вставку ' + (index + 1) + ' из Соула'}
                   className="insert-remove"
                   type="button"
                   aria-label={'Убрать вставку ' + (index + 1)}
@@ -615,7 +615,7 @@ function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }
           onChange={(event) => onTextChange(event.target.value)}
         />
         <div className="insert-add-row">
-          <button className="btn btn-secondary btn-sm" type="button" onClick={onAdd} disabled={busy || !text.trim()}>
+          <button data-tip="Добавить вставку в Соул роли" className="btn btn-secondary btn-sm" type="button" onClick={onAdd} disabled={busy || !text.trim()}>
             <Icon name="plus" />Добавить
           </button>
         </div>
@@ -643,7 +643,7 @@ function BriefPreview({ soul, insertions }) {
   const chars = blocks.reduce((sum, block) => sum + block.text.length, 0)
   return (
     <details className="brief-preview" open>
-      <summary className="brief-summary">
+      <summary data-tip="Предпросмотр брифа: свернуть или развернуть текст, который получит агент" className="brief-summary">
         <span className="brief-summary-main">
           <span className="brief-title">Предпросмотр итогового брифа</span>
           <span className="brief-meta">{blocks.length} {plural(blocks.length, PART_FORMS)} · {chars} знаков</span>
@@ -676,7 +676,7 @@ function Snapshots({ versions, busy, onRestore }) {
         <span className="rs-snapshot-meta">{actorLabel(snapshot.changedBy)} · {formatStamp(snapshot.changedAt)}</span>
       </div>
       {index === 0 ? null : (
-        <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => onRestore(snapshot.version)}>Восстановить</button>
+        <button data-tip="Восстановить эту версию как новую" className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => onRestore(snapshot.version)}>Восстановить</button>
       )}
     </div>
   ))
@@ -685,7 +685,7 @@ function Snapshots({ versions, busy, onRestore }) {
 function HistoryDrop({ role, versions, busy, onRestore }) {
   return (
     <details className="rs-history-drop">
-      <summary className="link rs-history"><Icon name="clock" />История версий</summary>
+      <summary data-tip="История версий Соула: снапшоты и восстановление" className="link rs-history"><Icon name="clock" />История версий</summary>
       <div className="rs-history-pop">
         <div className="rs-history-pop-head">
           <span>Снапшоты</span>
@@ -818,8 +818,8 @@ export function SoulView({ transport: provided, role: roleProp }) {
             <HistoryDrop role={selected} versions={current.versions} busy={busy} onRestore={restoreVersion} />
           ) : <span className="hist-foot-hint">История появится после загрузки ролей</span>}
           <div className="soul-actions">
-            <button className="btn btn-secondary" type="button" onClick={clearDraft} disabled={(!dirty && !writing) || busy}>Отмена</button>
-            <button className="btn btn-primary" type="button" onClick={save} disabled={!dirty || busy}>
+            <button data-tip="Отменить правку и вернуть сохранённый текст" className="btn btn-secondary" type="button" onClick={clearDraft} disabled={(!dirty && !writing) || busy}>Отмена</button>
+            <button data-tip="Сохранить новую версию Соула" className="btn btn-primary" type="button" onClick={save} disabled={!dirty || busy}>
               <Icon name="check" />Сохранить
             </button>
           </div>
@@ -842,7 +842,7 @@ function HistoryList({ role, insertionCount, versions, activeVersion, onSelect }
       <p className="hist-list-hint">Выберите версию, чтобы посмотреть изменения.</p>
       <div className="hist-items">
         {versions.map((snapshot, index) => (
-          <button
+          <button data-tip={'Показать версию v' + snapshot.version}
             key={snapshot.version}
             className={'hist-item' + (snapshot.version === activeVersion ? ' is-selected' : '')}
             type="button"
@@ -883,10 +883,10 @@ function HistoryDetail({ snapshot, isCurrent, currentSoul, busy, notice, onResto
       <div className="hist-detail-foot">
         <span className="hist-hint">Восстановление создаст новую версию — текущая не пропадёт.</span>
         <div className="soul-actions">
-          <button className="btn btn-secondary btn-sm" type="button" disabled title="Текст снапшота не приходит: сравнивать нечего">
+          <button data-tip="Сравнить с текущей: не подключено, текста снапшота нет" className="btn btn-secondary btn-sm" type="button" disabled title="Текст снапшота не приходит: сравнивать нечего">
             <Icon name="copy" />Сравнить с текущей
           </button>
-          <button className="btn btn-primary btn-sm" type="button" disabled={!snapshot || busy} onClick={() => onRestore(snapshot.version)}>
+          <button data-tip="Восстановить выбранную версию как новую" className="btn btn-primary btn-sm" type="button" disabled={!snapshot || busy} onClick={() => onRestore(snapshot.version)}>
             <Icon name="refresh" />Восстановить
           </button>
         </div>
@@ -921,7 +921,7 @@ export function SoulHistoryView({ transport: provided, role: roleProp, version: 
   const empty = {
     title: 'Истории версий нет',
     text: 'Соул роли «' + roleInfo(role).name + '» ещё не сохранялся: первый снапшот появится после сохранения.',
-    action: <a className="btn btn-secondary" href={'#' + SOUL_PATH}>К ролям</a>,
+    action: <a data-tip="К списку ролей Соула" className="btn btn-secondary" href={'#' + SOUL_PATH}>К ролям</a>,
   }
 
   return (
@@ -958,7 +958,7 @@ export function SoulHistoryView({ transport: provided, role: roleProp, version: 
         <footer className="soul-foot">
           <span className="hist-foot-hint">Восстановление пишет новую версию · история не переписывается</span>
           <div className="soul-actions">
-            <a className="btn btn-secondary" href={'#' + SOUL_PATH}>Закрыть</a>
+            <a data-tip="Закрыть историю и вернуться к ролям" className="btn btn-secondary" href={'#' + SOUL_PATH}>Закрыть</a>
           </div>
         </footer>
       </div>

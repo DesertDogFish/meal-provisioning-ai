@@ -65,13 +65,111 @@ test('EventCardLink: чип-кнопка, клик не всплывает и о
   assert.equal(opened[0][1], chip)
   await view.unmount()
 })
-test('Tooltip: пузырь role=tooltip связан с триггером через aria-describedby', async () => {
+test('Tooltip: вешает data-tip на ребёнка, пузырь рисует общий слой', async () => {
   const view = await mount(React.createElement(ui.Tooltip, { label: 'Подсказка' },
     React.createElement('button', { type: 'button' }, '?')))
   const button = view.host.querySelector('button')
+  assert.equal(button.getAttribute('data-tip'), 'Подсказка')
+  assert.equal(view.host.querySelector('[role="tooltip"]'), null)
+  await view.unmount()
+})
+
+/** Событие с property-полями, которых нет в конструкторе (pointerType у Event). */
+function pointerEvent(window, type, init = {}) {
+  const event = new window.Event(type, { bubbles: true, cancelable: true })
+  for (const [key, value] of Object.entries(init)) Object.defineProperty(event, key, { value })
+  return event
+}
+
+/** Дать сработать таймерам слоя (задержки в тестах нулевые). */
+async function flush() {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)) })
+}
+
+test('TooltipLayer: фокус показывает подсказку, blur убирает и возвращает чужие aria-describedby', async () => {
+  const view = await mount(React.createElement('div', null,
+    React.createElement(ui.TooltipLayer, { showDelay: 0, hideDelay: 0 }),
+    React.createElement('button', { type: 'button', 'data-tip': 'Что делает кнопка', 'aria-describedby': 'already' }, 'x')))
+  const button = view.host.querySelector('button')
+  await act(async () => { button.focus() })
+  await flush()
   const bubble = view.host.querySelector('[role="tooltip"]')
-  assert.equal(bubble.textContent, 'Подсказка')
-  assert.equal(button.getAttribute('aria-describedby'), bubble.id)
+  assert.equal(bubble.textContent, 'Что делает кнопка')
+  assert.equal(button.getAttribute('aria-describedby'), 'already ' + bubble.id)
+  await act(async () => { button.blur() })
+  await flush()
+  assert.equal(view.host.querySelector('[role="tooltip"]'), null)
+  assert.equal(button.getAttribute('aria-describedby'), 'already')
+  await view.unmount()
+})
+
+test('TooltipLayer: наведение мыши показывает подсказку, уход скрывает; Esc тоже скрывает', async () => {
+  const view = await mount(React.createElement('div', null,
+    React.createElement(ui.TooltipLayer, { showDelay: 0, hideDelay: 0 }),
+    React.createElement('button', { type: 'button', 'data-tip': 'Действие' }, 'x')))
+  const button = view.host.querySelector('button')
+  await act(async () => { button.dispatchEvent(pointerEvent(window, 'pointerover')) })
+  await flush()
+  assert.equal(view.host.querySelector('[role="tooltip"]').textContent, 'Действие')
+  await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  await flush()
+  assert.equal(view.host.querySelector('[role="tooltip"]'), null)
+  await act(async () => { button.dispatchEvent(pointerEvent(window, 'pointerover')) })
+  await flush()
+  assert.ok(view.host.querySelector('[role="tooltip"]'))
+  await act(async () => { button.dispatchEvent(pointerEvent(window, 'pointerout')) })
+  await flush()
+  assert.equal(view.host.querySelector('[role="tooltip"]'), null)
+  await view.unmount()
+})
+
+test('TooltipLayer: удержание пальцем показывает подсказку, отпускание скрывает', async () => {
+  const view = await mount(React.createElement('div', null,
+    React.createElement(ui.TooltipLayer, { showDelay: 0, hideDelay: 0, holdDelay: 0 }),
+    React.createElement('button', { type: 'button', 'data-tip': 'Для касания' }, 'x')))
+  const button = view.host.querySelector('button')
+  await act(async () => { button.dispatchEvent(pointerEvent(window, 'pointerdown', { pointerType: 'touch' })) })
+  await flush()
+  assert.equal(view.host.querySelector('[role="tooltip"]').textContent, 'Для касания')
+  await act(async () => { button.dispatchEvent(pointerEvent(window, 'pointerup', { pointerType: 'touch' })) })
+  await flush()
+  assert.equal(view.host.querySelector('[role="tooltip"]'), null)
+  await view.unmount()
+})
+
+test('TooltipLayer: кнопке без data-tip хватает aria-label, но описание не дублируется', async () => {
+  const view = await mount(React.createElement('div', null,
+    React.createElement(ui.TooltipLayer, { showDelay: 0, hideDelay: 0 }),
+    React.createElement('button', { type: 'button', 'aria-label': 'Только иконка' }, 'x')))
+  const button = view.host.querySelector('button')
+  await act(async () => { button.dispatchEvent(pointerEvent(window, 'pointerover')) })
+  await flush()
+  const bubble = view.host.querySelector('[role="tooltip"]')
+  assert.equal(bubble.textContent, 'Только иконка')
+  assert.equal(bubble.getAttribute('aria-hidden'), 'true')
+  assert.equal(button.getAttribute('aria-describedby'), null)
+  await view.unmount()
+})
+
+test('TooltipLayer: ссылке-иконке без data-tip хватает aria-label', async () => {
+  const view = await mount(React.createElement('div', null,
+    React.createElement(ui.TooltipLayer, { showDelay: 0, hideDelay: 0 }),
+    React.createElement('a', { href: '#/board', 'aria-label': 'На доску' }, '←')))
+  const link = view.host.querySelector('a')
+  await act(async () => { link.dispatchEvent(pointerEvent(window, 'pointerover')) })
+  await flush()
+  assert.equal(view.host.querySelector('[role="tooltip"]').textContent, 'На доску')
+  await view.unmount()
+})
+
+test('TooltipLayer: без data-tip подсказки нет', async () => {
+  const view = await mount(React.createElement('div', null,
+    React.createElement(ui.TooltipLayer, { showDelay: 0, hideDelay: 0 }),
+    React.createElement('button', { type: 'button' }, 'x')))
+  const button = view.host.querySelector('button')
+  await act(async () => { button.focus(); button.dispatchEvent(pointerEvent(window, 'pointerover')) })
+  await flush()
+  assert.equal(view.host.querySelector('[role="tooltip"]'), null)
   await view.unmount()
 })
 test('DrawerOverlay: диалог, фокус внутрь, Tab по кругу, Esc, подложка и возврат фокуса', async () => {

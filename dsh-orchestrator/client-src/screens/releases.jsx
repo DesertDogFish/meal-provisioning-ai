@@ -587,7 +587,7 @@ function ReleaseTable({ releases, selectedId, activeId, onSelect }) {
               onClick={() => onSelect(release.id)}
             >
               <td>
-                <button
+                <button data-tip={'Открыть релиз ' + release.name + ': ветки, проверки и карточки'}
                   className="release-row"
                   type="button"
                   aria-pressed={release.id === selectedId}
@@ -707,7 +707,7 @@ function ScopePicker({ transport, pending, onAdd }) {
       <ul className="release-candidates" aria-label="Кандидаты в релиз">
         {state.candidates.map((card) => (
           <li key={card.id}>
-            <label className="release-candidate">
+            <label className="release-candidate" data-tip={'Взять карточку ' + card.id + ' в релиз'}>
               <input type="checkbox" checked={picked.includes(card.id)} onChange={() => toggle(card.id)} />
               <span className="mono release-card-id">{card.id}</span>
               <span className="release-candidate-title">{card.title || 'Без названия'}</span>
@@ -718,7 +718,7 @@ function ScopePicker({ transport, pending, onAdd }) {
       </ul>
       <div className="release-picker-foot">
         <span className="field-hint">выбрано: {picked.length}</span>
-        <button
+        <button data-tip="Добавить выбранные карточки в скоуп релиза"
           className="btn btn-secondary btn-sm"
           type="button"
           disabled={pending || !picked.length}
@@ -749,7 +749,7 @@ function ReleaseScope({ release, detailState, transport, pending, onAdd }) {
         {locked === null
           ? <span className="metric-sub">{loading ? '…' : 'не подключено'}</span>
           : <span className={'release-flag' + (locked ? ' is-locked' : '')}><i className={'i ' + (locked ? 'i-lock' : 'i-alert')} aria-hidden="true" />{locked ? 'закреплён' : 'не закреплён'}</span>}
-        <button
+        <button data-tip={open ? 'Скрыть карточки, доступные для релиза' : 'Показать карточки, доступные для релиза'}
           className="btn btn-secondary btn-sm"
           type="button"
           disabled={terminal || pending}
@@ -778,7 +778,7 @@ function ReleaseChecks({ detailState, pending, onRun }) {
         <span className="metric-sub">
           {checks === null ? (loading ? '…' : 'не подключено') : summary.total ? summary.passed + ' ok · ' + summary.failed + ' упало' : 'не запускались'}
         </span>
-        <button className="btn btn-secondary btn-sm" type="button" onClick={onRun} disabled={pending}>
+        <button data-tip="Запустить проверки релиза на хосте" className="btn btn-secondary btn-sm" type="button" onClick={onRun} disabled={pending}>
           <i className="i i-check" aria-hidden="true" />Прогнать
         </button>
       </div>
@@ -833,7 +833,7 @@ function ReleaseBlock({ release, reason, onReason, onBlock, pending }) {
             aria-label="Причина блокировки"
             onChange={(event) => onReason(event.target.value)}
           />
-          <button className="btn btn-secondary btn-sm" type="button" onClick={onBlock} disabled={pending}>
+          <button data-tip="Заблокировать мержи в релиз с причиной" className="btn btn-secondary btn-sm" type="button" onClick={onBlock} disabled={pending}>
             <i className="i i-lock" aria-hidden="true" />Заблокировать мержи
           </button>
         </div>
@@ -847,11 +847,11 @@ function ReleaseActions({ release, pending, onPush, onCancel }) {
   const disabled = isTerminal(release)
   return (
     <div className="release-actions">
-      <button className="btn btn-primary" type="button" onClick={onPush} disabled={pending || disabled}
+      <button data-tip="Отправить ветку релиза, открыть и смержить PR (с подтверждением)" className="btn btn-primary" type="button" onClick={onPush} disabled={pending || disabled}
         title={disabled ? 'Релиз уже ' + statusLabel(release.status) : undefined}>
         <i className="i i-arrow-up" aria-hidden="true" />Залить релиз
       </button>
-      <button className="btn btn-ghost-danger" type="button" onClick={onCancel} disabled={pending || disabled}
+      <button data-tip="Отменить релиз (с подтверждением)" className="btn btn-ghost-danger" type="button" onClick={onCancel} disabled={pending || disabled}
         title={disabled ? 'Релиз уже ' + statusLabel(release.status) : undefined}>
         <i className="i i-x" aria-hidden="true" />Отменить релиз
       </button>
@@ -886,7 +886,7 @@ function DetailStatus({ detailState, onRetry }) {
       <div className="notice notice--danger" role="alert">
         <i className="i i-alert" aria-hidden="true" />
         <span>{detailState.error?.message}</span>
-        <button className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>Повторить</button>
+        <button data-tip="Повторить загрузку релиза" className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>Повторить</button>
       </div>
     )
   }
@@ -969,8 +969,8 @@ function ReleaseConfirm({ request, warnings, action, onConfirm, onClose }) {
         <div className="modal-foot">
           <span className="field-hint">{cancel ? 'Действие меняет статус релиза.' : 'Пуш и ПР меняют внешнее состояние.'}</span>
           <div className="modal-actions">
-            <button className="btn btn-secondary" type="button" onClick={onClose} disabled={action.pending} autoFocus={cancel}>Закрыть</button>
-            <button
+            <button data-tip="Закрыть без действия" className="btn btn-secondary" type="button" onClick={onClose} disabled={action.pending} autoFocus={cancel}>Закрыть</button>
+            <button data-tip="Подтвердить действие релиза"
               className={'btn ' + (cancel ? 'btn-ghost-danger' : 'btn-primary')}
               type="button"
               onClick={onConfirm}
@@ -1128,7 +1128,7 @@ export function ReleasesScreen({ transport }) {
             <h1>Релизы</h1>
             <p className="dash-sub">список релизов и карточка релиза · {countLabel}</p>
           </div>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={reloadList}>
+          <button data-tip="Перезапросить список релизов" className="btn btn-secondary btn-sm" type="button" onClick={reloadList}>
             <i className="i i-refresh" aria-hidden="true" />Обновить
           </button>
         </div>

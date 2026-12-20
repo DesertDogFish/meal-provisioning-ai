@@ -232,7 +232,7 @@ export function SettingsAccess({ tools }) {
                 autoComplete="off"
                 spellCheck={false}
               />
-              <button className="btn-icon password-eye" type="button" onClick={hideToken} aria-label="Скрыть токен">
+              <button data-tip="Скрыть показанный токен" className="btn-icon password-eye" type="button" onClick={hideToken} aria-label="Скрыть токен">
                 <i className="i i-close" aria-hidden="true" />
               </button>
             </div>
@@ -247,15 +247,15 @@ export function SettingsAccess({ tools }) {
         )}
 
         <div className="access-check">
-          <button className="btn btn-secondary" type="button" onClick={showOnce} disabled={busy || !loaded || status.tokenSet}>
+          <button data-tip={status.tokenSet ? 'Токен уже задан: значение не показывается' : 'Показать токен один раз - потом его не восстановить'} className="btn btn-secondary" type="button" onClick={showOnce} disabled={busy || !loaded || status.tokenSet}>
             <i className="i i-eye" aria-hidden="true" />
             Показать один раз
           </button>
-          <button className="btn btn-secondary" type="button" onClick={() => setConfirmOpen(true)} disabled={busy || !loaded}>
+          <button data-tip="Перевыпустить data-токен (с подтверждением)" className="btn btn-secondary" type="button" onClick={() => setConfirmOpen(true)} disabled={busy || !loaded}>
             <i className="i i-refresh" aria-hidden="true" />
             Перевыпустить
           </button>
-          <button className="btn btn-secondary" type="button" onClick={copy} disabled={!token || busy}>
+          <button data-tip="Скопировать токен в буфер обмена" className="btn btn-secondary" type="button" onClick={copy} disabled={!token || busy}>
             <i className="i i-copy" aria-hidden="true" />
             {copied ? 'Скопировано' : 'Скопировать'}
           </button>
@@ -269,7 +269,7 @@ export function SettingsAccess({ tools }) {
           <p className="field-hint" role="alert">
             {error}
             {!loaded && (
-              <button
+              <button data-tip="Повторить загрузку статуса"
                 className="btn btn-secondary"
                 type="button"
                 onClick={() => {
@@ -290,7 +290,7 @@ export function SettingsAccess({ tools }) {
             <div className="option-title">Требовать токен</div>
             <p className="option-desc">Тумблер access.dataAuth: токен обязателен даже с loopback-адреса. Выключен - loopback ходит без токена.</p>
           </div>
-          <label className="switch">
+          <label className="switch" data-tip="Требовать data-токен даже с loopback-адреса">
             <input
               type="checkbox"
               checked={status.dataAuth}
@@ -325,10 +325,10 @@ export function SettingsAccess({ tools }) {
             </div>
             <div className="modal-foot">
               <div className="modal-actions">
-                <button className="btn btn-secondary" type="button" onClick={() => setConfirmOpen(false)}>
+                <button data-tip="Закрыть без перевыпуска" className="btn btn-secondary" type="button" onClick={() => setConfirmOpen(false)}>
                   Отмена
                 </button>
-                <button className="btn btn-primary" type="button" onClick={reissue} disabled={busy}>
+                <button data-tip="Подтвердить перевыпуск: старый токен перестанет работать" className="btn btn-primary" type="button" onClick={reissue} disabled={busy}>
                   Перевыпустить
                 </button>
               </div>

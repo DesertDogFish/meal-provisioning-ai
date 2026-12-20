@@ -260,7 +260,7 @@ function EpicChildren({ epic, boardChildren, flags, transport, onOpenCard }) {
           <EpicChild key={child.id} child={child} order={index + 1} lock={lockOf(children, index, flags.free)} onOpenCard={onOpenCard} epicId={epic.id} />
         ))}
         <div className="epic-foot">
-          <button
+          <button data-tip="Создать дочернюю карточку (не подключено: нет роута панели)"
             className="btn btn-secondary btn-sm epic-add"
             type="button"
             disabled
@@ -287,7 +287,7 @@ function EpicCard({ epic, boardChildren, flags, transport, onOpenCard }) {
 
   return (
     <div className={'d1-epic' + (open ? ' is-open is-opening' : '')}>
-      <button
+      <button data-tip={(open ? 'Свернуть' : 'Развернуть') + ' эпик ' + epic.id + ': ' + epic.title}
         className="task-card d1-stack-card"
         type="button"
         aria-expanded={open}
@@ -407,7 +407,7 @@ export function EpicScreen({ transport, onOpenCard }) {
               <span className="col-name">Эпики</span>
               <span className="count-chip">{epics.length}</span>
               <span className="col-wip">{childrenTotal} детей</span>
-              <button className="col-add" type="button" aria-label="Обновить стек" title="Обновить" onClick={reload}>
+              <button data-tip="Перезапросить стек эпиков" className="col-add" type="button" aria-label="Обновить стек" title="Обновить" onClick={reload}>
                 <i className="i i-refresh" aria-hidden="true" />
               </button>
             </div>

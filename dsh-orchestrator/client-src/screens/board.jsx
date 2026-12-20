@@ -48,16 +48,16 @@ const NOT_CONNECTED_TITLE = 'Не подключено: у панели нет �
 
 /** Рычаги авто-режима тулбара: подпись макета -> ключ реестра настроек store (§O.6). */
 const AUTO_LEVERS = Object.freeze([
-  Object.freeze({ label: 'Авто-пуш', key: 'release.autoPush' }),
-  Object.freeze({ label: 'Авто-мерж ПР', key: 'release.autoMergePr' }),
-  Object.freeze({ label: 'Авто-ретраи', key: 'automation.autoRetry' }),
-  Object.freeze({ label: 'Failover модели', key: 'automation.failoverModels' }),
+  Object.freeze({ label: 'Авто-пуш', key: 'release.autoPush', tip: 'Автоматически пушить релизную ветку после зелёных проверок' }),
+  Object.freeze({ label: 'Авто-мерж ПР', key: 'release.autoMergePr', tip: 'Автоматически мержить PR релиза после зелёного CI' }),
+  Object.freeze({ label: 'Авто-ретраи', key: 'automation.autoRetry', tip: 'Автоматически повторять упавший шаг агента' }),
+  Object.freeze({ label: 'Failover модели', key: 'automation.failoverModels', tip: 'Переключаться на резервную модель, если основная недоступна' }),
 ].filter((lever) => !isDeprecatedSetting(lever.key)))
 
 /** Переключатели тулбара: подпись -> ключ реестра настроек store. */
 const SWITCH_LEVERS = Object.freeze([
-  Object.freeze({ title: 'Приём из Triage', key: 'board.intakeOpen', aria: 'Приём из Triage открыт' }),
-  Object.freeze({ title: 'Ручной режим', key: 'flow.manualMode', aria: 'Ручной режим' }),
+  Object.freeze({ title: 'Приём из Triage', key: 'board.intakeOpen', aria: 'Приём из Triage открыт', tip: 'Брать новые карточки из Triage в работу' }),
+  Object.freeze({ title: 'Ручной режим', key: 'flow.manualMode', aria: 'Ручной режим', tip: 'Этапы не берут карточки сами: карточку запускает оркестратор' }),
 ].filter((lever) => !isDeprecatedSetting(lever.key)))
 
 /** Колонка с действиями релиза (Pre-release) - по заголовку, как Done в card tools. */
@@ -680,7 +680,7 @@ function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
 
   return (
     <div className={'orch-epic board-epic d1-epic' + (open ? ' is-open is-opening' : '')}>
-      <button
+      <button data-tip={(open ? 'Свернуть' : 'Развернуть') + ' эпик ' + epic.id + ': ' + epic.title}
         className="task-card d1-stack-card"
         type="button"
         aria-expanded={open}
@@ -733,7 +733,7 @@ function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
               />
             ))}
             <div className="epic-foot">
-              <button className="btn btn-secondary btn-sm epic-add" type="button" onClick={() => onOpenCard?.(epic.id)}>
+              <button data-tip="Открыть карточку эпика в drawer" className="btn btn-secondary btn-sm epic-add" type="button" onClick={() => onOpenCard?.(epic.id)}>
                 <i className="i i-chev-right" aria-hidden="true" />
                 Открыть карточку эпика
               </button>
@@ -750,7 +750,7 @@ function BoardColumn({ model, column, cards, epics }) {
   const { collapsed, toggleColumn, dnd } = model
   if (collapsed[column.id]) {
     return (
-      <button
+      <button data-tip={'Развернуть колонку «' + column.title + '»: карточек ' + cards.length}
         className="col-collapsed"
         type="button"
         data-col={column.id}
@@ -792,7 +792,7 @@ function BoardColumn({ model, column, cards, epics }) {
             {cards.length} / {column.wipLimit}
           </span>
         ) : null}
-        <button
+        <button data-tip={NOT_CONNECTED_TITLE}
           className="col-add"
           type="button"
           disabled
@@ -801,7 +801,7 @@ function BoardColumn({ model, column, cards, epics }) {
         >
           <i className="i i-plus" aria-hidden="true" />
         </button>
-        <button
+        <button data-tip={'Свернуть колонку «' + column.title + '» в узкую полосу'}
           className="col-fold"
           type="button"
           title={'Свернуть колонку ' + column.title}
@@ -813,7 +813,7 @@ function BoardColumn({ model, column, cards, epics }) {
       </div>
       {isPreRelease ? (
         <div className="pre-actions" role="group" aria-label="Действия релиза в Pre-release">
-          <button
+          <button data-tip="Прогнать проверки релиза: тесты, сборка и гейты CI"
             className="btn btn-secondary btn-sm"
             type="button"
             disabled={levers.busy || !release || !levers.supported.checks}
@@ -822,7 +822,7 @@ function BoardColumn({ model, column, cards, epics }) {
           >
             <i className="i i-check" aria-hidden="true" />Проверить
           </button>
-          <button
+          <button data-tip="Отправить ветку релиза в origin и открыть PR"
             className="btn btn-secondary btn-sm"
             type="button"
             disabled={levers.busy || !release || !levers.supported.push}
@@ -831,7 +831,7 @@ function BoardColumn({ model, column, cards, epics }) {
           >
             <i className="i i-arrow-up" aria-hidden="true" />Залить
           </button>
-          <button
+          <button data-tip="Запретить мерж новых срезов в релиз"
             className="btn btn-secondary btn-sm"
             type="button"
             disabled={levers.busy || !release || !levers.supported.block}
@@ -891,7 +891,7 @@ function BoardToolbar({ model }) {
         <label className="lever release-lever">
           <span className="lever-label">Релиз</span>
           <span className="select-wrap">
-            <select
+            <select data-tip="Активный релиз: «Канбан» - без релиза, иначе действия идут в выбранный релиз"
               className="select"
               aria-label="Активный релиз"
               value={levers.selectedReleaseId}
@@ -912,7 +912,7 @@ function BoardToolbar({ model }) {
         <div className="lever">
           <span className="lever-label">Режим</span>
           <div className="seg" role="group" aria-label="Режим работы">
-            <button
+            <button data-tip="Показать доску канбаном: колонки и карточки"
               type="button"
               className={mode === 'kanban' ? 'is-active' : undefined}
               aria-pressed={mode === 'kanban'}
@@ -922,7 +922,7 @@ function BoardToolbar({ model }) {
             >
               Канбан
             </button>
-            <button
+            <button data-tip="Показать доску релизами: версии, статусы и карточки релиза"
               type="button"
               className={mode === 'release' ? 'is-active' : undefined}
               aria-pressed={mode === 'release'}
@@ -937,7 +937,7 @@ function BoardToolbar({ model }) {
         {SWITCH_LEVERS.map((lever) => {
           const on = settingValue(settings, lever.key, false) === true
           return (
-            <label className="switch" key={lever.key} title={disabledTitle}>
+            <label className="switch" data-tip={lever.tip} key={lever.key} title={disabledTitle}>
               <input
                 type="checkbox"
                 checked={on}
@@ -950,7 +950,7 @@ function BoardToolbar({ model }) {
             </label>
           )
         })}
-        <button
+        <button data-tip={stopped ? 'Снять стоп: этапы снова берут новые карточки' : 'Стоп: этапы не берут новые карточки, текущие дорабатываются'}
           className="btn btn-secondary btn-sm stop-btn"
           type="button"
           aria-pressed={stopped}
@@ -966,7 +966,7 @@ function BoardToolbar({ model }) {
         {AUTO_LEVERS.map((lever) => {
           const on = settingValue(settings, lever.key, false) === true
           return (
-            <button
+            <button data-tip={lever.tip}
               className={'tool-chip' + (on ? ' is-on' : '')}
               key={lever.key}
               type="button"
@@ -991,13 +991,13 @@ function BoardToolbar({ model }) {
             onChange={(event) => model.onSearch?.(event.target.value)}
           />
           {model.search ? (
-            <button className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => model.onSearch?.('')}>
+            <button data-tip="Очистить поиск по доске" className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => model.onSearch?.('')}>
               <i className="i i-x" aria-hidden="true" />
             </button>
           ) : null}
         </div>
         <details className="filter-pop" ref={filtersRef}>
-          <summary className="btn btn-secondary filter-btn">
+          <summary data-tip="Фильтры доски: условия по полям, применяются сразу" className="btn btn-secondary filter-btn">
             <i className="i i-filter" aria-hidden="true" />
             Фильтры
             {activeCount ? <span className="filter-count">{activeCount}</span> : null}
@@ -1013,7 +1013,7 @@ function BoardToolbar({ model }) {
                 <div className="field" key={key}>
                   <label className="field-label" htmlFor={'board-filter-' + key}>{FILTER_LABELS[key]}</label>
                   <div className="select-wrap">
-                    <select
+                    <select data-tip={'Фильтр по полю «' + FILTER_LABELS[key] + '»: показываются карточки, подходящие под все условия'}
                       className="select"
                       id={'board-filter-' + key}
                       value={filters[key]}
@@ -1028,8 +1028,8 @@ function BoardToolbar({ model }) {
               ))}
             </div>
             <div className="filter-panel-actions">
-              <button className="btn btn-secondary btn-sm" type="button" onClick={model.resetFilters}>Сбросить всё</button>
-              <button
+              <button data-tip="Сбросить все фильтры доски" className="btn btn-secondary btn-sm" type="button" onClick={model.resetFilters}>Сбросить всё</button>
+              <button data-tip="Закрыть панель фильтров: условия применяются сразу"
                 className="btn btn-primary btn-sm"
                 type="button"
                 onClick={() => { if (filtersRef.current) filtersRef.current.open = false }}
@@ -1056,12 +1056,12 @@ function FilterBar({ model }) {
       {items.map((item) => (
         <span className="filter-chip" key={item.key}>
           {item.label}
-          <button type="button" aria-label={'Убрать фильтр «' + item.label + '»'} onClick={() => clear(item.key)}>
+          <button data-tip={'Убрать условие «' + item.label + '» из фильтра'} type="button" aria-label={'Убрать фильтр «' + item.label + '»'} onClick={() => clear(item.key)}>
             <i className="i i-x" aria-hidden="true" />
           </button>
         </span>
       ))}
-      <button
+      <button data-tip="Сбросить фильтры и поиск"
         className="filter-reset"
         type="button"
         onClick={() => { model.resetFilters(); model.onSearch?.('') }}
@@ -1129,29 +1129,29 @@ function BoardContent({ model }) {
         <div className="board-alert" role="alert">
           <i className="i i-alert" aria-hidden="true" />
           <span>{model.actionError}</span>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={model.dismissError}>Скрыть</button>
+          <button data-tip="Убрать сообщение об ошибке" className="btn btn-secondary btn-sm" type="button" onClick={model.dismissError}>Скрыть</button>
         </div>
       ) : null}
       {model.pending ? (
         <div className="board-confirm" role="alertdialog" aria-label="Подтверждение переноса">
           <i className="i i-alert" aria-hidden="true" />
           <span>Перенести {model.pending.cardId} в «{model.pending.columnTitle}»?</span>
-          <button className="btn btn-primary btn-sm" type="button" disabled={model.busy} onClick={model.confirmPending}>Подтвердить</button>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={model.cancelPending}>Отмена</button>
+          <button data-tip="Перенести карточку в выбранную колонку" className="btn btn-primary btn-sm" type="button" disabled={model.busy} onClick={model.confirmPending}>Подтвердить</button>
+          <button data-tip="Отменить перенос: карточка остаётся на месте" className="btn btn-secondary btn-sm" type="button" onClick={model.cancelPending}>Отмена</button>
         </div>
       ) : null}
       {model.levers.error ? (
         <div className="board-alert" role="alert">
           <i className="i i-alert" aria-hidden="true" />
           <span>{model.levers.error}</span>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={model.levers.dismiss}>Скрыть</button>
+          <button data-tip="Убрать сообщение о действии с релизом" className="btn btn-secondary btn-sm" type="button" onClick={model.levers.dismiss}>Скрыть</button>
         </div>
       ) : null}
       {model.levers.notice ? (
         <div className="board-note" role="status">
           <i className="i i-check" aria-hidden="true" />
           <span>{model.levers.notice}</span>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={model.levers.dismiss}>Скрыть</button>
+          <button data-tip="Убрать подтверждение" className="btn btn-secondary btn-sm" type="button" onClick={model.levers.dismiss}>Скрыть</button>
         </div>
       ) : null}
       {model.levers.confirm ? (
@@ -1170,10 +1170,10 @@ function BoardContent({ model }) {
               onChange={(event) => model.levers.setConfirmReason(event.target.value)}
             />
           ) : null}
-          <button className="btn btn-primary btn-sm" type="button" disabled={model.levers.busy} onClick={model.levers.confirmAction}>
+          <button data-tip={model.levers.confirm.kind === 'push' ? 'Отправить ветку релиза и открыть PR' : 'Заблокировать мержи в релиз'} className="btn btn-primary btn-sm" type="button" disabled={model.levers.busy} onClick={model.levers.confirmAction}>
             {model.levers.busy ? 'Выполняю…' : 'Подтвердить'}
           </button>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={model.levers.cancelConfirm}>Отмена</button>
+          <button data-tip="Отменить действие с релизом" className="btn btn-secondary btn-sm" type="button" onClick={model.levers.cancelConfirm}>Отмена</button>
         </div>
       ) : null}
       <FilterBar model={model} />
@@ -1193,7 +1193,7 @@ function BoardContent({ model }) {
             ))}
           </div>
         </div>
-        <button
+        <button data-tip="Прокрутить доску влево"
           className="board-arrow board-arrow--prev"
           type="button"
           aria-label="Прокрутить доску влево"
@@ -1204,7 +1204,7 @@ function BoardContent({ model }) {
         >
           <i className="i i-chev-left" aria-hidden="true" />
         </button>
-        <button
+        <button data-tip="Прокрутить доску вправо"
           className="board-arrow board-arrow--next"
           type="button"
           aria-label="Прокрутить доску вправо"
@@ -1225,7 +1225,7 @@ function BoardContent({ model }) {
           <span>колонок {data.columns.length}</span>
           {model.busy ? <><span className="sep">·</span><span>перенос…</span></> : null}
         </div>
-        <button
+        <button data-tip="Перезапросить доску и настройки у сервера"
           className="btn btn-secondary btn-sm"
           type="button"
           onClick={model.refresh}

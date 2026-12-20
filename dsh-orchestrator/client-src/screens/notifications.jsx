@@ -234,10 +234,10 @@ export function useToastQueue(limit = TOAST_LIMIT) {
 
 function ToastActionButton({ action, onDismiss, onOpenCard }) {
   if (action.href) {
-    return <a className="btn btn-ghost btn-accent" href={action.href}>{action.label}</a>
+    return <a data-tip={'Перейти: ' + action.label} className="btn btn-ghost btn-accent" href={action.href}>{action.label}</a>
   }
   return (
-    <button
+    <button data-tip={action.cardId ? 'Открыть карточку ' + action.cardId : 'Закрыть уведомление'}
       className={'btn btn-ghost' + (action.cardId ? ' btn-accent' : '')}
       type="button"
       onClick={() => {
@@ -266,7 +266,7 @@ function ToastItem({ group, hideMs, onDismiss, onOpenCard }) {
 
   return (
     <div className={'toast toast--' + toast.kind} role="status">
-      <button className="toast-close" type="button" aria-label="Закрыть уведомление" onClick={onDismiss}>
+      <button data-tip="Закрыть уведомление" className="toast-close" type="button" aria-label="Закрыть уведомление" onClick={onDismiss}>
         <i className="i i-x" aria-hidden="true" />
       </button>
       <div className="toast-head">
@@ -342,7 +342,7 @@ function NotifHead({ unread, busy, onReadAll }) {
   return (
     <div className="notif-head">
       <span className="notif-title">Уведомления</span>
-      <button className="notif-readall" type="button" onClick={onReadAll} disabled={!unread || busy}>
+      <button data-tip="Отметить все уведомления прочитанными" className="notif-readall" type="button" onClick={onReadAll} disabled={!unread || busy}>
         Прочитать все
       </button>
     </div>
@@ -354,7 +354,7 @@ export function NotificationList({ notifications, onOpen, busyId = null }) {
   return (
     <div className="notif-list">
       {notifications.map((item) => (
-        <button
+        <button data-tip="Открыть уведомление и отметить прочитанным"
           key={item.id}
           className="notif-item"
           type="button"
@@ -403,7 +403,7 @@ function BellStatus({ state, onRetry }) {
   return (
     <div className="notif-hint is-error" role="alert">
       <span>{state.error?.title}: {state.error?.message}</span>
-      <button className="btn btn-ghost btn-sm" type="button" onClick={onRetry}>Повторить</button>
+      <button data-tip="Повторить загрузку уведомлений" className="btn btn-ghost btn-sm" type="button" onClick={onRetry}>Повторить</button>
     </div>
   )
 }
@@ -450,7 +450,7 @@ export function NotificationBell({ transport: provided }) {
   return (
     <div className="orch-notif-ui notif-bell" ref={wrapRef}>
       <style>{NOTIFICATIONS_CSS}</style>
-      <button
+      <button data-tip={open ? 'Свернуть уведомления' : 'Открыть уведомления: ' + unread + ' непрочитанных'}
         className="app-bell"
         type="button"
         aria-label={'Уведомления, ' + unread + ' непрочитанных'}
@@ -684,7 +684,7 @@ function MatrixTable({ prefs, onToggle, onShow }) {
             <td>{event.label}</td>
             {CHANNELS.map((channel) => (
               <td key={channel.id}>
-                <input
+                <input data-tip={event.label + ': ' + channel.label + (prefs.matrix[event.id][channel.id] ? ' · включено' : ' · выключено')}
                   type="checkbox"
                   aria-label={event.label + ': ' + channel.label}
                   checked={prefs.matrix[event.id][channel.id]}
@@ -693,7 +693,7 @@ function MatrixTable({ prefs, onToggle, onShow }) {
               </td>
             ))}
             <td className="notif-matrix-action">
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => onShow(event.id)}>Показать</button>
+              <button data-tip={'Показать пример уведомления «' + event.label + '»'} className="btn btn-ghost btn-sm" type="button" onClick={() => onShow(event.id)}>Показать</button>
             </td>
           </tr>
         ))}
@@ -715,7 +715,7 @@ function SoundControls({ prefs, onChange, onPlay }) {
       <div className="field">
         <label className="field-label" htmlFor="sound-id">Сигнал</label>
         <div className="select-wrap">
-          <select className="select" id="sound-id" value={prefs.sound} onChange={(event) => onChange({ ...prefs, sound: event.target.value })}>
+          <select data-tip="Выбор звука уведомлений" className="select" id="sound-id" value={prefs.sound} onChange={(event) => onChange({ ...prefs, sound: event.target.value })}>
             {SOUND_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
           </select>
           <i className="i i-chev-down" aria-hidden="true" />
@@ -723,7 +723,7 @@ function SoundControls({ prefs, onChange, onPlay }) {
       </div>
       <div className="field">
         <label className="field-label" htmlFor="sound-volume">Громкость {Math.round(prefs.volume * 100)}%</label>
-        <input
+        <input data-tip="Громкость сигнала"
           id="sound-volume"
           type="range"
           min="0"
@@ -733,7 +733,7 @@ function SoundControls({ prefs, onChange, onPlay }) {
           onChange={(event) => onChange({ ...prefs, volume: Number(event.target.value) })}
         />
       </div>
-      <button className="btn btn-secondary btn-sm" type="button" onClick={onPlay}>
+      <button data-tip="Проиграть выбранный сигнал" className="btn btn-secondary btn-sm" type="button" onClick={onPlay}>
         <i className="i i-play" aria-hidden="true" />Прослушать
       </button>
     </div>

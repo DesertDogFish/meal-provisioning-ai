@@ -564,7 +564,7 @@ function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
               <td className="agents-actions">
                 {agent.status === 'retired' ? null : (
                   <>
-                    <button
+                    <button data-tip="Пинг агенту: проверить, что он жив и отвечает"
                       className="btn btn-secondary btn-sm"
                       type="button"
                       onClick={() => onPing(agent)}
@@ -573,7 +573,7 @@ function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
                     >
                       {pending[agent.id] === 'ping' ? 'Пинг…' : 'Пинг'}
                     </button>
-                    <button
+                    <button data-tip="Остановить текущий заход агента, не закрывая слот пула"
                       className="btn btn-secondary btn-sm"
                       type="button"
                       onClick={() => onStop(agent)}
@@ -582,7 +582,7 @@ function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
                       {pending[agent.id] === 'stop' ? 'Стоп…' : 'Стоп'}
                     </button>
                     {agent.cardId ? (
-                      <button
+                      <button data-tip="Передать карточку новому агенту в том же worktree"
                         className="btn btn-secondary btn-sm"
                         type="button"
                         onClick={() => onHandover(agent)}
@@ -591,7 +591,7 @@ function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
                         Перехват
                       </button>
                     ) : null}
-                    <button
+                    <button data-tip="Вывести агента из пула после остановки"
                       className="btn btn-secondary btn-sm"
                       type="button"
                       onClick={() => onRetire(agent)}
@@ -669,10 +669,10 @@ function RetireDialog({ agent, onClose, onSubmit }) {
         </div>
         <div className="modal-foot">
           <div className="agents-modal-actions">
-            <button className="btn btn-secondary" type="button" onClick={onClose} disabled={busy}>
+            <button data-tip="Закрыть без ретайра" className="btn btn-secondary" type="button" onClick={onClose} disabled={busy}>
               Отмена
             </button>
-            <button className="btn btn-danger" type="button" onClick={() => { void submit() }} disabled={busy} aria-busy={busy}>
+            <button data-tip="Подтвердить ретайр: агент выходит из пула" className="btn btn-danger" type="button" onClick={() => { void submit() }} disabled={busy} aria-busy={busy}>
               {busy ? 'Ретайр…' : 'Ретайр'}
             </button>
           </div>
@@ -753,10 +753,10 @@ function HandoverDialog({ agent, onClose, onSubmit }) {
         </div>
         <div className="modal-foot">
           <div className="agents-modal-actions">
-            <button className="btn btn-secondary" type="button" onClick={onClose} disabled={busy}>
+            <button data-tip="Закрыть без перехвата" className="btn btn-secondary" type="button" onClick={onClose} disabled={busy}>
               Отмена
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => { void submit() }} disabled={busy} aria-busy={busy}>
+            <button data-tip="Передать карточку новому агенту в том же worktree" className="btn btn-primary" type="button" onClick={() => { void submit() }} disabled={busy} aria-busy={busy}>
               {busy ? 'Перехват…' : 'Перехватить'}
             </button>
           </div>
@@ -804,7 +804,7 @@ function PoolRow({ entry, pending, onProbe }) {
       </td>
       <td className="pool-probe" title={a.lastProbeDetail || undefined}>{probeText}</td>
       <td className="agents-actions">
-        <button
+        <button data-tip="Проверить модель реальным запросом и снять cooldown"
           className="btn btn-secondary btn-sm"
           type="button"
           onClick={() => onProbe(entry.model)}
@@ -901,7 +901,7 @@ function PoolPanel({ transport, refreshMs }) {
               <span className="feed-hint">
                 моделей {models.length} · в cooldown {models.filter((entry) => !entry.availability.available).length}
               </span>
-              <button
+              <button data-tip="Проверить сейчас все модели в cooldown реальным запросом"
                 className="btn btn-secondary btn-sm"
                 type="button"
                 onClick={() => { void probe(null) }}
@@ -910,14 +910,14 @@ function PoolPanel({ transport, refreshMs }) {
               >
                 {pending === '__all__' ? 'Проверяю…' : 'Проверить сейчас'}
               </button>
-              <button className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
+              <button data-tip="Перезапросить пул моделей" className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
                 <i className="i i-refresh" aria-hidden="true" />Обновить
               </button>
             </div>
             {actionError ? (
               <div className="agents-action-error" role="alert">
                 <span>{actionError}</span>
-                <button className="btn btn-secondary btn-sm" type="button" onClick={() => setActionError(null)}>
+                <button data-tip="Убрать сообщение об ошибке" className="btn btn-secondary btn-sm" type="button" onClick={() => setActionError(null)}>
                   Понятно
                 </button>
               </div>
@@ -1004,7 +1004,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
           {tab === 'agents' ? (
             <div className="agents-toolbar" style={{ margin: 0 }}>
               <span role="status" aria-live="polite" title={CHANNEL_BADGE.title} style={CHANNEL_BADGE.style}>{CHANNEL_BADGE.label}</span>
-              <button className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
+              <button data-tip="Перезапросить агентов и их статусы" className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
                 <i className="i i-refresh" aria-hidden="true" />Обновить
               </button>
             </div>
@@ -1012,7 +1012,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
         </div>
 
         <div className="agents-tabs" role="tablist" aria-label="Разделы агентов">
-          <button
+          <button data-tip="Live-статусы агентов и действия над ними"
             type="button"
             role="tab"
             aria-selected={tab === 'agents'}
@@ -1021,7 +1021,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
           >
             Агенты
           </button>
-          <button
+          <button data-tip="Модели пула: слоты, занятость и cooldown"
             type="button"
             role="tab"
             aria-selected={tab === 'pool'}
@@ -1047,11 +1047,11 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
                 <>
                   <div className="agents-toolbar">
                     <div className="seg" role="group" aria-label="Фильтр по статусу">
-                      <button type="button" className={status === 'all' ? 'is-active' : undefined} aria-pressed={status === 'all'} onClick={() => changeStatus('all')}>
+                      <button data-tip="Показать всех агентов" type="button" className={status === 'all' ? 'is-active' : undefined} aria-pressed={status === 'all'} onClick={() => changeStatus('all')}>
                         все <span className="agents-count">{data.length}</span>
                       </button>
                       {AGENT_STATUSES.map((value) => (
-                        <button
+                        <button data-tip={'Только агенты со статусом «' + AGENT_STATUS_LABELS[value] + '»'}
                           key={value}
                           type="button"
                           className={status === value ? 'is-active' : undefined}
@@ -1066,7 +1066,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
                   {actionError ? (
                     <div className="agents-action-error" role="alert">
                       <span>{actionError}</span>
-                      <button className="btn btn-secondary btn-sm" type="button" onClick={dismissActionError}>
+                      <button data-tip="Убрать сообщение об ошибке" className="btn btn-secondary btn-sm" type="button" onClick={dismissActionError}>
                         Понятно
                       </button>
                     </div>
@@ -1083,7 +1083,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
                   ) : (
                     <div className="agents-filter-empty" role="status">
                       <p className="feed-hint">{status === 'all' ? 'Агентов нет' : 'Нет агентов со статусом «' + AGENT_STATUS_LABELS[status] + '»'}</p>
-                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => changeStatus('all')}>Сбросить фильтр</button>
+                      <button data-tip="Показать всех агентов" className="btn btn-secondary btn-sm" type="button" onClick={() => changeStatus('all')}>Сбросить фильтр</button>
                     </div>
                   )}
                 </>

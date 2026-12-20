@@ -1,6 +1,17 @@
 // Общие компоненты панели: стили слоя .orch-ui- (см. screens/components.jsx).
 // Префикс свой, поэтому @scope не нужен: вне панели этих классов нет.
 // Токены (--surface, --accent-ink, ...) приходят от .orch-panel-root.
+/**
+ * Подсказки панели: один пузырь на слой (screens/components.jsx → TooltipLayer).
+ * position: fixed - пузырь не режется overflow-контейнерами; координаты считает слой.
+ */
+export const TOOLTIP_CSS = `
+.orch-ui-tooltip { position: fixed; z-index: 120; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; background: var(--tooltip-bg, #111827); color: var(--tooltip-fg, #F9FAFB); font-size: 12px; line-height: 16px; font-weight: 400; text-align: left; white-space: normal; overflow-wrap: anywhere; box-shadow: 0 4px 14px rgba(16, 24, 40, .18); pointer-events: none; animation: orch-ui-tip-in 120ms var(--ease-out, ease-out) both; }
+/* Экранные стили гасят pointer-events у disabled; с подсказкой элемент снова ловит наведение - специфичность выше .btn[disabled]. */
+button[disabled][data-tip], input[disabled][data-tip], select[disabled][data-tip] { pointer-events: auto; }
+@keyframes orch-ui-tip-in { from { opacity: 0; } to { opacity: 1; } }
+`
+
 export default `
 @keyframes orch-ui-in { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 @keyframes orch-ui-in-left { from { transform: translateX(-24px); opacity: .6; } to { transform: none; opacity: 1; } }
@@ -36,6 +47,5 @@ export default `
 .orch-ui-empty { margin: 0; color: var(--text-muted, #6B7280); font-size: 12px; }
 .orch-ui-event-link { display: inline-flex; align-items: center; min-height: 24px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--surface-2, #F1F3F6); color: var(--accent-ink, #1D4FBF); font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .orch-ui-event-link:hover { background: var(--accent-soft, #E8F0FF); }
-.orch-ui-tip { position: relative; display: inline-flex; } .orch-ui-tip-bubble { position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 80; padding: 6px 10px; border-radius: 8px; background: var(--tooltip-bg, #111827); color: var(--tooltip-fg, #F9FAFB); font-size: 12px; line-height: 16px; white-space: nowrap; opacity: 0; pointer-events: none; transform: translate(-50%, 2px); transition: opacity var(--dur-fast, 120ms) var(--ease-out, ease), transform var(--dur-fast, 120ms) var(--ease-out, ease); }
-.orch-ui-tip:hover .orch-ui-tip-bubble, .orch-ui-tip:focus-within .orch-ui-tip-bubble { opacity: 1; transform: translate(-50%, 0); }
+${TOOLTIP_CSS}
 `;

@@ -160,7 +160,7 @@ function NewCardDialog({ columns, cards, settings }) {
             <div className="field">
               <span className="field-label" id="new-card-size-label">Сложность</span>
               <div className="seg" role="group" aria-labelledby="new-card-size-label">
-                {SIZES.map((size) => <button key={size} type="button" className={form.size === size ? 'is-active' : ''} aria-pressed={form.size === size} onClick={() => update({ size })}>{size}</button>)}
+                {SIZES.map((size) => <button data-tip={'Сложность: ' + size} key={size} type="button" className={form.size === size ? 'is-active' : ''} aria-pressed={form.size === size} onClick={() => update({ size })}>{size}</button>)}
               </div>
             </div>
           </div>
@@ -184,8 +184,8 @@ function NewCardDialog({ columns, cards, settings }) {
       <div className="modal-foot">
         <span className="nc-foot-hint">Не подключено: создание карточки появится с роутом панели.</span>
         <div className="modal-actions">
-          <a className="btn btn-secondary" href="#/board">Отмена</a>
-          <button className="btn btn-primary" type="button" disabled title={NOT_CONNECTED_TITLE}>
+          <a data-tip="Вернуться на доску без создания карточки" className="btn btn-secondary" href="#/board">Отмена</a>
+          <button data-tip={NOT_CONNECTED_TITLE} className="btn btn-primary" type="button" disabled title={NOT_CONNECTED_TITLE}>
             <i className="i i-plus" aria-hidden="true" />Создать карточку
           </button>
         </div>

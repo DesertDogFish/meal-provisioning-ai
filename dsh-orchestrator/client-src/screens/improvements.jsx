@@ -486,7 +486,7 @@ function CandidateCard({ candidate, onOpenInject }) {
     refNode = <a className="imp-link" href={'#/card/' + candidate.pathRef}>{'карточка ' + candidate.pathRef}</a>
   } else if (candidate.path === 'inject') {
     refNode = (
-      <button
+      <button data-tip={'Открыть инжект ' + candidate.pathRef}
         type="button" className="imp-btn imp-btn-sm imp-btn-ghost" data-action="candidate-inject"
         onClick={() => onOpenInject?.(candidate.pathRef)}
       >
@@ -586,14 +586,14 @@ function SignalsSection({ data, onOpenCandidates, onOpenInject }) {
                     <td>{signal.trend ?? '—'}{signal.delta === null ? '' : ' (' + (signal.delta > 0 ? '+' : '') + formatNumber(signal.delta) + ')'}</td>
                     <td>{observation ? formatDate(observation.createdAt) + ' · ' + formatSignalValue(observation) : '—'}</td>
                     <td className="imp-actions">
-                      <button
+                      <button data-tip={'Показать кандидатов сигнала ' + signal.id}
                         type="button" className="imp-btn imp-btn-sm" data-action="signal-candidates"
                         onClick={() => onOpenCandidates(signal.id)}
                       >
                         Кандидаты{candidate ? ' · #' + candidate.id : ''}
                       </button>
                       {injections.map((injection) => (
-                        <button
+                        <button data-tip={'Открыть инжект ' + (injection.pathRef ?? '#' + injection.id)}
                           key={injection.id} type="button" className="imp-btn imp-btn-sm imp-btn-ghost" data-action="signal-inject"
                           onClick={() => onOpenInject(injection.pathRef)}
                         >
@@ -623,7 +623,7 @@ function CandidatesSection({ data, filter, signalFilter, onFilter, onClearSignal
       <div className="imp-filters" role="group" aria-label="Фильтры кандидатов">
         <label className="imp-field">
           Статус
-          <select aria-label="Фильтр по статусу" value={filter.status} onChange={(event) => onFilter({ ...filter, status: event.target.value })}>
+          <select data-tip="Фильтр кандидатов по статусу" aria-label="Фильтр по статусу" value={filter.status} onChange={(event) => onFilter({ ...filter, status: event.target.value })}>
             <option value="">все</option>
             {data.candidates.statuses.map((status) => (
               <option key={status} value={status}>{STATUS_LABELS[status] ?? status} ({counts[status] ?? 0})</option>
@@ -632,7 +632,7 @@ function CandidatesSection({ data, filter, signalFilter, onFilter, onClearSignal
         </label>
         <label className="imp-field">
           Путь
-          <select aria-label="Фильтр по пути" value={filter.path} onChange={(event) => onFilter({ ...filter, path: event.target.value })}>
+          <select data-tip="Фильтр кандидатов по пути" aria-label="Фильтр по пути" value={filter.path} onChange={(event) => onFilter({ ...filter, path: event.target.value })}>
             <option value="">все</option>
             {data.candidates.paths.map((pathValue) => (
               <option key={pathValue} value={pathValue}>{PATH_LABELS[pathValue] ?? pathValue}</option>
@@ -642,10 +642,10 @@ function CandidatesSection({ data, filter, signalFilter, onFilter, onClearSignal
         {signalFilter ? (
           <span className="imp-chip" data-filter-signal={signalFilter}>
             {'сигнал: ' + signalFilter}
-            <button type="button" className="imp-chip-x" aria-label={'Снять фильтр сигнала ' + signalFilter} onClick={onClearSignal}>×</button>
+            <button data-tip={'Снять фильтр сигнала ' + signalFilter} type="button" className="imp-chip-x" aria-label={'Снять фильтр сигнала ' + signalFilter} onClick={onClearSignal}>×</button>
           </span>
         ) : null}
-        <button type="button" className="imp-btn imp-btn-sm imp-btn-ghost" onClick={onReload}>Обновить</button>
+        <button data-tip="Перезапросить список кандидатов" type="button" className="imp-btn imp-btn-sm imp-btn-ghost" onClick={onReload}>Обновить</button>
       </div>
       {visible.length
         ? <div className="imp-list">{visible.map((candidate) => <CandidateCard key={candidate.id} candidate={candidate} onOpenInject={onOpenInject} />)}</div>
@@ -768,7 +768,7 @@ export function ImprovementsScreen({ transport: provided }) {
         </header>
         <nav className="imp-tabs" role="tablist" aria-label="Разделы улучшений">
           {IMPROVEMENT_TABS.map((item) => (
-            <button
+            <button data-tip={'Раздел: ' + item.label}
               key={item.id} type="button" role="tab" data-tab={item.id}
               id={'imp-tab-' + item.id} aria-selected={tab === item.id} aria-controls={'imp-panel-' + item.id}
               className={tab === item.id ? 'imp-tab is-active' : 'imp-tab'}

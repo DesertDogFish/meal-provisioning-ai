@@ -595,7 +595,7 @@ function StartForm({ busy, onStart, onCancel }) {
       <div className="field">
         <label className="field-label" htmlFor="exp-lever">Рычаг</label>
         <div className="select-wrap">
-          <select className="select" id="exp-lever" value={ruleId} onChange={(event) => setRuleId(event.target.value)}>
+          <select data-tip="Выбор рычага эксперимента: ключ, метрика и варианты" className="select" id="exp-lever" value={ruleId} onChange={(event) => setRuleId(event.target.value)}>
             {EXPERIMENT_LEVERS.map((item) => (
               <option key={item.key} value={item.key}>{item.no}. {item.key} · {item.metric}</option>
             ))}
@@ -608,10 +608,10 @@ function StartForm({ busy, onStart, onCancel }) {
         <input className="input" id="exp-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="что меняем и зачем" />
       </div>
       <div className="exp-card-actions" style={{ marginTop: 0 }}>
-        <button className="btn btn-primary btn-sm" type="submit" disabled={busy}>
+        <button data-tip="Запустить эксперимент на выбранном рычаге" className="btn btn-primary btn-sm" type="submit" disabled={busy}>
           <i className="i i-play" aria-hidden="true" />Запустить
         </button>
-        <button className="btn btn-ghost btn-sm" type="button" onClick={onCancel}>Отмена</button>
+        <button data-tip="Закрыть без запуска" className="btn btn-ghost btn-sm" type="button" onClick={onCancel}>Отмена</button>
       </div>
       {lever ? <p className="exp-meta" style={{ gridColumn: '1 / -1' }}>правило: {lever.rule} · варианты: {lever.variants}</p> : null}
     </form>
@@ -638,8 +638,8 @@ function StopForm({ experiment, busy, onStop, onCancel }) {
           placeholder="почему останавливаем - попадёт в журнал"
         />
       </div>
-      <button className="btn btn-danger btn-sm" type="submit" disabled={busy || !reason.trim()}>Остановить эксперимент</button>
-      <button className="btn btn-ghost btn-sm" type="button" onClick={onCancel}>Отмена</button>
+      <button data-tip="Остановить эксперимент: причина попадёт в журнал" className="btn btn-danger btn-sm" type="submit" disabled={busy || !reason.trim()}>Остановить эксперимент</button>
+      <button data-tip="Не останавливать эксперимент" className="btn btn-ghost btn-sm" type="button" onClick={onCancel}>Отмена</button>
     </form>
   )
 }
@@ -684,7 +684,7 @@ function RunningCard({ experiment, busy, onStop }) {
         />
       ) : (
         <div className="exp-card-actions">
-          <button className="btn btn-secondary btn-sm" type="button" onClick={() => setStopOpen(true)}>Остановить</button>
+          <button data-tip="Остановить эксперимент с причиной" className="btn btn-secondary btn-sm" type="button" onClick={() => setStopOpen(true)}>Остановить</button>
         </div>
       )}
     </article>
@@ -772,7 +772,7 @@ function DecisionsHistory({ transport }) {
               <div className="exp-history-toolbar">
                 <label className="field-label" htmlFor="exp-history-filter">Решение</label>
                 <div className="select-wrap">
-                  <select
+                  <select data-tip="Фильтр истории по решению"
                     className="select"
                     id="exp-history-filter"
                     value={filter}
@@ -897,10 +897,10 @@ export function ExperimentsScreen({ transport: provided } = {}) {
         <div className="exp-head-actions">
           <span role="status" aria-live="polite" title={CHANNEL_BADGE.title} style={CHANNEL_BADGE.style}>{CHANNEL_BADGE.label}</span>
           <span className="exp-count">{runningLabel}</span>
-          <button className="btn btn-primary btn-sm" type="button" aria-expanded={startOpen} onClick={() => setStartOpen((value) => !value)}>
+          <button data-tip={startOpen ? 'Скрыть форму запуска' : 'Открыть форму запуска эксперимента'} className="btn btn-primary btn-sm" type="button" aria-expanded={startOpen} onClick={() => setStartOpen((value) => !value)}>
             <i className="i i-play" aria-hidden="true" />Запустить эксперимент
           </button>
-          <button className="btn btn-secondary btn-sm" type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}>
+          <button data-tip={historyOpen ? 'Скрыть историю решений' : 'Показать историю решений'} className="btn btn-secondary btn-sm" type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}>
             <i className="i i-clock" aria-hidden="true" />Посмотреть историю
           </button>
         </div>
@@ -1066,8 +1066,8 @@ function SettingsForm({ initial, transport }) {
         <span className="modal-hint" role="status">
           {notice ?? (hasSettingsErrors(errors) ? 'Есть ошибки - Save заблокирован' : dirty ? 'Есть несохранённые изменения' : 'Изменений нет')}
         </span>
-        {dirty ? <button className="btn btn-secondary" type="button" onClick={cancel}>Отмена</button> : null}
-        <button className="btn btn-primary" type="button" onClick={save} disabled={!canSave}>Сохранить</button>
+        {dirty ? <button data-tip="Отменить правку настроек" className="btn btn-secondary" type="button" onClick={cancel}>Отмена</button> : null}
+        <button data-tip="Сохранить настройки эксперимента" className="btn btn-primary" type="button" onClick={save} disabled={!canSave}>Сохранить</button>
       </div>
     </>
   )

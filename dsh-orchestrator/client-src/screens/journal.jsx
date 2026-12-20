@@ -290,7 +290,7 @@ function TypeFilter({ options, selected, onToggle }) {
           const info = typeInfo(type)
           const on = selected.includes(type)
           return (
-            <button key={type} type="button" className={on ? 'is-active' : undefined} aria-pressed={on} onClick={() => onToggle(type)}>
+            <button data-tip={(on ? 'Убрать фильтр: ' : 'Только события: ') + info.label} key={type} type="button" className={on ? 'is-active' : undefined} aria-pressed={on} onClick={() => onToggle(type)}>
               {info.label}
             </button>
           )
@@ -339,7 +339,7 @@ function SearchFilter({ value, onChange }) {
           onChange={(event) => onChange(event.target.value)}
         />
         {value ? (
-          <button className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => onChange('')}>
+          <button data-tip="Очистить поиск по журналу" className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => onChange('')}>
             <i className="i i-x" aria-hidden="true" />
           </button>
         ) : null}
@@ -371,12 +371,12 @@ function LiveBar({ model }) {
         {error ? 'нет связи' : live ? 'live' : 'пауза'}
       </span>
       {refreshing ? <span className="live-busy" role="status" aria-label="Обновление журнала">обновление…</span> : null}
-      <button className="btn btn-secondary btn-sm" type="button" aria-pressed={!live} onClick={onToggle}>
+      <button data-tip={live ? 'Поставить ленту на паузу' : 'Продолжить live-обновление'} className="btn btn-secondary btn-sm" type="button" aria-pressed={!live} onClick={onToggle}>
         <i className={'i ' + (live ? 'i-pause' : 'i-play')} aria-hidden="true" />
         {live ? 'Пауза' : 'Продолжить'}
       </button>
       {pending.length ? (
-        <button className="btn btn-ghost btn-sm j-new" type="button" onClick={onFlush}>+{pending.length} новых</button>
+        <button data-tip={'Показать ' + pending.length + ' новых событий'} className="btn btn-ghost btn-sm j-new" type="button" onClick={onFlush}>+{pending.length} новых</button>
       ) : null}
     </div>
   )
@@ -389,7 +389,7 @@ function JournalRow({ event, onOpenCard }) {
       <span className={'j-icon' + (info.tone ? ' ' + info.tone : '')} aria-hidden="true"><i className={'i ' + info.icon} /></span>
       <p className="j-text">{eventTitle(event)}</p>
       {event.cardId
-        ? <button className="j-card" type="button" onClick={() => onOpenCard(event.cardId)}>{event.cardId}</button>
+        ? <button data-tip={'Открыть карточку ' + event.cardId} className="j-card" type="button" onClick={() => onOpenCard(event.cardId)}>{event.cardId}</button>
         : <span className="j-card j-card-none">-</span>}
       <span className="j-actor">{event.actor}</span>
       <span className="j-agent">{info.label}{event.arm === null ? '' : ' · arm ' + event.arm}</span>
@@ -424,7 +424,7 @@ function JournalFeed({ model }) {
                 </div>
               ))}
               <div className="feed-more">
-                <button className="btn btn-ghost btn-sm" type="button" onClick={onLoadOlder} disabled={page.nextCursor === null}>
+                <button data-tip={page.nextCursor === null ? 'Старых событий нет' : 'Подгрузить следующую страницу журнала'} className="btn btn-ghost btn-sm" type="button" onClick={onLoadOlder} disabled={page.nextCursor === null}>
                   {page.nextCursor === null ? 'Старых событий нет' : 'Показать ещё'}
                 </button>
                 <span className="feed-count">Показано {page.events.length} из {page.total}{incomplete ? ' · загружено не всё' : ''}</span>
@@ -434,7 +434,7 @@ function JournalFeed({ model }) {
             <div className="empty-found">
               <p className="feed-hint">Нет событий по фильтру.</p>
               {hasJournalFilters(filters)
-                ? <button className="btn btn-secondary btn-sm" type="button" onClick={onReset}>Сбросить фильтры</button>
+                ? <button data-tip="Сбросить фильтры журнала" className="btn btn-secondary btn-sm" type="button" onClick={onReset}>Сбросить фильтры</button>
                 : null}
             </div>
           ))}

@@ -5,10 +5,11 @@
  * оверлей drawer с фокус-ловушкой, drawer'ы Triage/релиза) - один раз здесь.
  * CSS - styles/components-css.js (префикс .orch-ui-).
  */
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { StateSkeleton, StateView } from './states.jsx'
 import { ToastStack } from './notifications.jsx'
+import { TOOLTIP_CSS } from '../styles/components-css.js'
 
 /** S10 · состояния экрана. Реализация одна - states.jsx. */
 export { StateSkeleton, StateView }
@@ -107,7 +108,7 @@ function CloseIcon() {
 export function EventCardLink({ cardId, onOpen }) {
   const title = 'Открыть карточку ' + cardId
   return (
-    <button
+    <button data-tip={title}
       type="button" className="orch-ui-event-link" title={title} aria-label={title}
       onClick={(event) => { event.stopPropagation(); onOpen(cardId, event.currentTarget) }}
       onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation() }}
@@ -117,19 +118,227 @@ export function EventCardLink({ cardId, onOpen }) {
   )
 }
 
+/** id пузыря подсказки: стабилен на инстанс слоя и годится как IDREF. */
+function tooltipIdOf(id) {
+  return 'orch-tooltip-' + String(id).replace(/[^a-zA-Z0-9_-]/g, '')
+}
+
+/** Ближайший триггер подсказки: data-tip можно вешать и на обёртку (label тумблера). */
+function tipTriggerOf(target) {
+  const explicit = target?.closest?.('[data-tip]')
+  if (explicit) return explicit
+  return target?.closest?.('button[aria-label], a[aria-label], summary[aria-label], [role="button"][aria-label], [role="switch"][aria-label], [role="tab"][aria-label]') ?? null
+}
+
+/** Элемент, который получает описание: у label-обёртки это вложенный контрол (его и фокусят). */
+function describedTargetOf(trigger) {
+  return trigger?.matches?.('label')
+    ? trigger.querySelector('input, select, textarea, button') ?? trigger
+    : trigger
+}
+
 /**
- * Тултип: пузырь на наведении и фокусе, текст связан с триггером
- * через aria-describedby (role="tooltip").
+ * Текст подсказки: явный data-tip главнее; у интерактивного элемента без него
+ * показываем готовый aria-label как визуальную подсказку (имя уже озвучено -
+ * не дублируем его в aria-describedby).
+ */
+function tipTextOf(trigger) {
+  const explicit = trigger.getAttribute('data-tip')
+  if (explicit) return { text: explicit, described: true }
+  const role = trigger.getAttribute('role')
+  const control = trigger.tagName === 'BUTTON' || trigger.tagName === 'A' || trigger.tagName === 'SUMMARY' || role === 'button' || role === 'switch' || role === 'tab'
+  const label = trigger.getAttribute('aria-label')
+  return control && label ? { text: label, described: false } : null
+}
+
+/** aria-describedby с id подсказки (или без него): чужие id сохраняются, дублей нет. */
+function withDescribedBy(element, id, on) {
+  const ids = (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
+  const rest = ids.filter((item) => item !== id)
+  const next = on ? [...rest, id] : rest
+  if (next.length) element.setAttribute('aria-describedby', next.join(' '))
+  else element.removeAttribute('aria-describedby')
+}
+
+/**
+ * Тултип: тонкая обёртка над data-tip - сам пузырь рисует TooltipLayer.
  * @param {{label: string, children: React.ReactElement}} props
  */
 export function Tooltip({ label, children }) {
-  const id = useId()
-  const described = [children.props?.['aria-describedby'], id].filter(Boolean).join(' ')
+  return React.cloneElement(children, { 'data-tip': label })
+}
+
+/**
+ * Слой подсказок: один на корень панели. Слушает document, поэтому подсказка
+ * работает у любого элемента с data-tip без обёрток и порталов:
+ * - наведение мыши (с задержкой, чтобы не мигало на быстром проходе),
+ * - фокус с клавиатуры (сразу; клик мышью подсказку не открывает),
+ * - удержание пальцем или стилусом (~0.45 с, контекстное меню не мешает),
+ * - Esc, прокрутка и resize скрывают; пузырь position: fixed, его не режут
+ *   overflow-контейнеры, а по краям окна он переворачивается и прижимается.
+ * Текст связан с активным триггером через aria-describedby (role="tooltip"),
+ * при скрытии атрибут снимается, чужие aria-describedby не задеваются.
+ */
+export function TooltipLayer({ showDelay = 120, hideDelay = 60, holdDelay = 450 } = {}) {
+  const [tip, setTip] = useState(null)
+  const [position, setPosition] = useState(null)
+  const bubbleRef = useRef(null)
+  const tipId = tooltipIdOf(useId())
+
+  useEffect(() => {
+    const doc = globalThis.document
+    if (!doc?.addEventListener) return undefined
+    let showTimer = null
+    let hideTimer = null
+    let holdTimer = null
+    let current = null
+    let currentDescribed = false
+    let touchTrigger = null
+    let pointerActive = false
+
+    const clearShow = () => { if (showTimer) clearTimeout(showTimer); showTimer = null }
+    const clearHide = () => { if (hideTimer) clearTimeout(hideTimer); hideTimer = null }
+    const clearHold = () => { if (holdTimer) clearTimeout(holdTimer); holdTimer = null }
+
+    const hide = () => {
+      clearShow(); clearHide(); clearHold()
+      if (current && currentDescribed) withDescribedBy(describedTargetOf(current), tipId, false)
+      current = null
+      currentDescribed = false
+      setTip(null)
+    }
+
+    const show = (trigger) => {
+      const resolved = tipTextOf(trigger)
+      if (!resolved || current === trigger) return
+      clearShow(); clearHide()
+      if (current && currentDescribed) withDescribedBy(describedTargetOf(current), tipId, false)
+      current = trigger
+      currentDescribed = resolved.described
+      if (resolved.described) withDescribedBy(describedTargetOf(trigger), tipId, true)
+      setTip({ text: resolved.text, described: resolved.described, rect: trigger.getBoundingClientRect() })
+    }
+
+    const scheduleShow = (trigger, delay) => {
+      if (current === trigger) return
+      clearShow(); clearHide()
+      showTimer = setTimeout(() => { showTimer = null; show(trigger) }, delay)
+    }
+
+    const scheduleHide = (delay = hideDelay) => {
+      clearShow(); clearHold(); clearHide()
+      hideTimer = setTimeout(() => { hideTimer = null; hide() }, delay)
+    }
+
+    const onPointerOver = (event) => {
+      if (pointerActive) return
+      const trigger = tipTriggerOf(event.target)
+      if (trigger) scheduleShow(trigger, showDelay)
+    }
+    const onPointerOut = (event) => {
+      const trigger = tipTriggerOf(event.target)
+      if (!trigger) return
+      if (event.relatedTarget && trigger.contains(event.relatedTarget)) return
+      if (current === trigger) scheduleHide()
+    }
+    const onFocusIn = (event) => {
+      if (pointerActive) return
+      const trigger = tipTriggerOf(event.target)
+      if (trigger) scheduleShow(trigger, 0)
+    }
+    const onFocusOut = (event) => {
+      const trigger = tipTriggerOf(event.target)
+      if (!trigger) return
+      if (event.relatedTarget && trigger.contains(event.relatedTarget)) return
+      if (current === trigger) scheduleHide(0)
+    }
+    const onPointerDown = (event) => {
+      pointerActive = true
+      if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
+      const trigger = tipTriggerOf(event.target)
+      if (!trigger) return
+      touchTrigger = trigger
+      clearHold()
+      holdTimer = setTimeout(() => { holdTimer = null; show(trigger) }, holdDelay)
+    }
+    const onPointerUp = () => {
+      pointerActive = false
+      clearHold()
+      if (!touchTrigger) return
+      touchTrigger = null
+      scheduleHide(0)
+    }
+    const onKeyDown = (event) => {
+      pointerActive = false
+      if (event.key !== 'Escape' || !current) return
+      event.preventDefault?.()
+      hide()
+    }
+    const onScroll = () => { if (current) hide() }
+    const onContextMenu = (event) => {
+      if (current && touchTrigger) event.preventDefault()
+    }
+
+    doc.addEventListener('pointerover', onPointerOver)
+    doc.addEventListener('pointerout', onPointerOut)
+    doc.addEventListener('pointerdown', onPointerDown)
+    doc.addEventListener('pointerup', onPointerUp)
+    doc.addEventListener('pointercancel', onPointerUp)
+    doc.addEventListener('focusin', onFocusIn)
+    doc.addEventListener('focusout', onFocusOut)
+    doc.addEventListener('keydown', onKeyDown)
+    doc.addEventListener('scroll', onScroll, true)
+    doc.addEventListener('contextmenu', onContextMenu)
+    globalThis.addEventListener?.('resize', onScroll)
+    return () => {
+      clearShow(); clearHide(); clearHold()
+      if (current && currentDescribed) withDescribedBy(describedTargetOf(current), tipId, false)
+      current = null
+      doc.removeEventListener('pointerover', onPointerOver)
+      doc.removeEventListener('pointerout', onPointerOut)
+      doc.removeEventListener('pointerdown', onPointerDown)
+      doc.removeEventListener('pointerup', onPointerUp)
+      doc.removeEventListener('pointercancel', onPointerUp)
+      doc.removeEventListener('focusin', onFocusIn)
+      doc.removeEventListener('focusout', onFocusOut)
+      doc.removeEventListener('keydown', onKeyDown)
+      doc.removeEventListener('scroll', onScroll, true)
+      doc.removeEventListener('contextmenu', onContextMenu)
+      globalThis.removeEventListener?.('resize', onScroll)
+    }
+  }, [showDelay, hideDelay, holdDelay, tipId])
+
+  // Пузырь измеряется после рендера: сверху, если места хватает, иначе снизу;
+  // по горизонтали прижимается к окну, чтобы не уезжать за край.
+  useLayoutEffect(() => {
+    if (!tip || !bubbleRef.current || !globalThis.document) return
+    const width = globalThis.document.documentElement?.clientWidth || globalThis.innerWidth || 0
+    const box = bubbleRef.current.getBoundingClientRect()
+    const gap = 8
+    const margin = 8
+    const above = tip.rect.top - box.height - gap
+    const place = above >= margin ? 'top' : 'bottom'
+    const top = place === 'top' ? above : tip.rect.bottom + gap
+    const centered = tip.rect.left + tip.rect.width / 2 - box.width / 2
+    const left = width > 0
+      ? Math.min(Math.max(margin, centered), Math.max(margin, width - box.width - margin))
+      : centered
+    setPosition((prev) => (prev && prev.top === top && prev.left === left && prev.place === place ? prev : { top, left, place }))
+  }, [tip])
+
   return (
-    <span className="orch-ui-tip">
-      {React.cloneElement(children, { 'aria-describedby': described })}
-      <span className="orch-ui-tip-bubble" role="tooltip" id={id}>{label}</span>
-    </span>
+    <>
+      <style>{TOOLTIP_CSS}</style>
+      {tip ? (
+        <div
+          ref={bubbleRef} id={tipId} role="tooltip" aria-hidden={tip.described ? undefined : 'true'} className="orch-ui-tooltip"
+          data-placement={position?.place ?? 'top'}
+          style={{ top: position?.top ?? 0, left: position?.left ?? 0 }}
+        >
+          {tip.text}
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -186,7 +395,7 @@ export function ReleaseDrawer({ release, cards = [], onClose, onOpenCard }) {
           <ul className="orch-ui-card-list" aria-label={'Карточки релиза ' + release.version}>
             {cards.map((card) => (
               <li key={card.cardId}>
-                <button className="orch-ui-card" type="button" onClick={() => onOpenCard?.(card.cardId)}>
+                <button data-tip={'Открыть карточку ' + card.cardId} className="orch-ui-card" type="button" onClick={() => onOpenCard?.(card.cardId)}>
                   <span className="orch-ui-card-id">{card.cardId}</span>
                   <span className="orch-ui-card-title">{card.title || 'Без названия'}</span>
                   {card.column ? <span className="orch-ui-card-meta">{card.column}</span> : null}

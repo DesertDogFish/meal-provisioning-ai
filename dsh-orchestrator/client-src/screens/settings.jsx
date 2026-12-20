@@ -552,7 +552,7 @@ function NotConnected({ what }) {
 
 function Switch({ id, checked, onChange, label, disabled }) {
   return (
-    <label className="switch">
+    <label className="switch" data-tip={label + (disabled ? ' · недоступно' : '')}>
       <input
         id={id}
         type="checkbox"
@@ -570,7 +570,7 @@ function Seg({ label, value, options, labels, onChange, disabled }) {
   return (
     <div className="seg" role="group" aria-label={label}>
       {options.map((option) => (
-        <button
+        <button data-tip={'Выбрать: ' + (labels?.[option] ?? option)}
           key={option}
           type="button"
           className={option === value ? 'is-active' : undefined}
@@ -743,13 +743,13 @@ function ListEditor({ keyName, spec, value, onChange }) {
               onChange={(next) => patch(index, column.key, next)}
             />
           ))}
-          <button className="btn-icon" type="button" aria-label={'Удалить строку ' + (index + 1)} onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+          <button data-tip={'Удалить строку ' + (index + 1) + ' из ' + keyName} className="btn-icon" type="button" aria-label={'Удалить строку ' + (index + 1)} onClick={() => onChange(rows.filter((_, i) => i !== index))}>
             <i className="i i-trash" aria-hidden="true" />
           </button>
         </div>
       ))}
       <div>
-        <button className="btn btn-secondary btn-sm" type="button" onClick={() => onChange([...rows, { ...spec.empty }])}>
+        <button data-tip={'Добавить строку в ' + keyName} className="btn btn-secondary btn-sm" type="button" onClick={() => onChange([...rows, { ...spec.empty }])}>
           <i className="i i-plus" aria-hidden="true" />{spec.addLabel}
         </button>
       </div>
@@ -799,7 +799,7 @@ function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsIns
   } else if (waitingToStart) {
     control = (
       <div className="setall-actions">
-        <button className="btn btn-secondary btn-sm" type="button" onClick={() => onChange(defaultDraft(meta))}>Задать</button>
+        <button data-tip="Подставить значение по умолчанию из реестра" className="btn btn-secondary btn-sm" type="button" onClick={() => onChange(defaultDraft(meta))}>Задать</button>
         <span className="setall-default">не задано · действует значение по умолчанию</span>
       </div>
     )
@@ -869,15 +869,15 @@ function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsIns
             value={instruction ?? ''}
             onChange={(event) => onInstruction(event.target.value)}
           />
-          <button className="btn btn-primary btn-sm" type="button" disabled={saving || !String(instruction ?? '').trim()} onClick={onSave}>
+          <button data-tip="Отправить смену ещё раз с цитатой команды владельца" className="btn btn-primary btn-sm" type="button" disabled={saving || !String(instruction ?? '').trim()} onClick={onSave}>
             Повторить с командой
           </button>
         </div>
       ) : null}
       {dirty ? (
         <div className="setall-actions">
-          <button className="btn btn-primary btn-sm" type="button" disabled={saving} onClick={onSave}>Сохранить</button>
-          <button className="btn btn-ghost btn-sm" type="button" disabled={saving} onClick={onReset}>Сбросить</button>
+          <button data-tip="Записать значение в store" className="btn btn-primary btn-sm" type="button" disabled={saving} onClick={onSave}>Сохранить</button>
+          <button data-tip="Вернуть сохранённое значение" className="btn btn-ghost btn-sm" type="button" disabled={saving} onClick={onReset}>Сбросить</button>
         </div>
       ) : null}
     </article>
@@ -1006,7 +1006,7 @@ function SettingFold({ tier, entries, model }) {
   const info = TIERS[tier]
   return (
     <section className={'setall-fold is-' + tier + (open ? ' is-open' : '')}>
-      <button className="setall-fold-summary" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <button data-tip={'Свернуть или развернуть уровень «' + info.title + '»: ' + entries.length + ' настроек'} className="setall-fold-summary" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <span className="setall-fold-title">{info.title}</span>
         <span className="count-chip">{entries.length}</span>
         <span className="setall-fold-note">{info.note}</span>
@@ -1291,7 +1291,7 @@ function AllRegistry({ model, compact = false }) {
       </div>
       <div className="setall-filters" role="group" aria-label="Фильтр по уровню настройки">
         {ALL_FILTERS.map((item) => (
-          <button
+          <button data-tip={'Показать только: ' + item.label}
             key={item.id}
             className={'setall-filter' + (filter === item.id ? ' is-active' : '')}
             type="button"
@@ -1427,7 +1427,7 @@ function SoulScreen({ transport, onNavigate }) {
           </div>
           <div className="rs-role-list">
             {ROLES.map((item) => (
-              <button
+              <button data-tip={'Открыть Соул роли ' + item.name}
                 key={item.id}
                 className="role-item"
                 type="button"
@@ -1462,9 +1462,9 @@ function SoulScreen({ transport, onNavigate }) {
               <div className="rs-editor-wrap">
                 <div className="md-editor rs-editor">
                   <div className="md-toolbar" role="toolbar" aria-label="Форматирование Соула">
-                    <button className="md-btn" type="button" aria-label="Жирный" onClick={() => surround('**')}>B</button>
-                    <button className="md-btn" type="button" aria-label="Список" onClick={() => setDraft((soulText ? soulText + '\n' : '') + '- ')}><i className="i i-journal" aria-hidden="true" /></button>
-                    <button className="md-btn" type="button" aria-label="Код" onClick={() => surround('\u0060')}>{'</>'}</button>
+                    <button data-tip="Жирный: обернуть выделение в **" className="md-btn" type="button" aria-label="Жирный" onClick={() => surround('**')}>B</button>
+                    <button data-tip="Список: вставить пункт «- »" className="md-btn" type="button" aria-label="Список" onClick={() => setDraft((soulText ? soulText + '\n' : '') + '- ')}><i className="i i-journal" aria-hidden="true" /></button>
+                    <button data-tip="Код: обернуть выделение в обратные кавычки" className="md-btn" type="button" aria-label="Код" onClick={() => surround('\u0060')}>{'</>'}</button>
                   </div>
                   <textarea
                     ref={areaRef}
@@ -1477,7 +1477,7 @@ function SoulScreen({ transport, onNavigate }) {
                 </div>
               </div>
               <div className="set-row-actions">
-                <button
+                <button data-tip="Сохранить новую версию Соула роли"
                   className="btn btn-primary btn-sm"
                   type="button"
                   disabled={busy || draft === null || draft === data.soul}
@@ -1489,7 +1489,7 @@ function SoulScreen({ transport, onNavigate }) {
                 >
                   <i className="i i-check" aria-hidden="true" />Сохранить Соул
                 </button>
-                {draft !== null ? <button className="btn btn-ghost btn-sm" type="button" onClick={() => setDraft(null)}>Отмена</button> : null}
+                {draft !== null ? <button data-tip="Отменить правку: вернуть сохранённый текст" className="btn btn-ghost btn-sm" type="button" onClick={() => setDraft(null)}>Отмена</button> : null}
               </div>
             </>
           ) : (
@@ -1514,7 +1514,7 @@ function SoulScreen({ transport, onNavigate }) {
                     <div className="insert-meta">
                       <span className="insert-author">{insertion.author || 'оркестратор'}</span>
                       {insertion.at ? <span className="insert-time">{formatStamp(insertion.at)}</span> : null}
-                      <button
+                      <button data-tip={'Убрать вставку ' + (index + 1) + ' из Соула роли'}
                         className="insert-remove"
                         type="button"
                         disabled={busy}
@@ -1549,7 +1549,7 @@ function SoulScreen({ transport, onNavigate }) {
               onChange={(event) => setInsertText(event.target.value)}
             />
             <div className="insert-add-row">
-              <button
+              <button data-tip="Добавить вставку в Соул роли"
                 className="btn btn-secondary btn-sm"
                 type="button"
                 disabled={busy || !insertText.trim()}
@@ -1570,7 +1570,7 @@ function SoulScreen({ transport, onNavigate }) {
       {error ? <p className="setall-error" role="alert">{error}</p> : null}
 
       <details className="brief-preview" open>
-        <summary className="brief-summary">
+        <summary data-tip="История версий настроек: свернуть или развернуть список" className="brief-summary">
           <span className="brief-summary-main">
             <span className="brief-title">История версий</span>
             <span className="brief-meta">{versions.length} версий</span>
@@ -1584,7 +1584,7 @@ function SoulScreen({ transport, onNavigate }) {
                 <span className="rs-snapshot-ver">v{version.version}</span>
                 <span className="rs-snapshot-meta">{formatStamp(version.changedAt)} · {version.changedBy ?? 'владелец'}</span>
               </div>
-              <button
+              <button data-tip={'Восстановить v' + version.version + ' как новую версию'}
                 className="btn btn-secondary"
                 type="button"
                 disabled={busy}
@@ -1597,7 +1597,7 @@ function SoulScreen({ transport, onNavigate }) {
               </button>
             </div>
           ))}
-          <button className="btn btn-ghost btn-sm" type="button" onClick={() => onNavigate('/settings/soul/history')}>
+          <button data-tip="Открыть полную историю версий Соула" className="btn btn-ghost btn-sm" type="button" onClick={() => onNavigate('/settings/soul/history')}>
             Открыть историю полностью
           </button>
         </div>
@@ -1656,7 +1656,7 @@ function SoulHistoryScreen({ transport, onNavigate }) {
         <p className="hist-list-hint">Выберите версию, чтобы посмотреть метаданные.</p>
         <div className="hist-items">
           {versions.map((version, index) => (
-            <button
+            <button data-tip={'Показать версию v' + version.version}
               key={version.version}
               className={'hist-item' + (current?.version === version.version ? ' is-selected' : '')}
               type="button"
@@ -1693,7 +1693,7 @@ function SoulHistoryScreen({ transport, onNavigate }) {
             <div className="hist-detail-foot">
               <span className="hist-hint">Восстановление создаст новую версию - текущая не пропадёт.</span>
               <div className="modal-actions">
-                <button className="btn btn-primary btn-sm" type="button" disabled={busy} onClick={() => void restore()}>
+                <button data-tip="Восстановить выбранную версию как новую" className="btn btn-primary btn-sm" type="button" disabled={busy} onClick={() => void restore()}>
                   <i className="i i-refresh" aria-hidden="true" />Восстановить
                 </button>
               </div>
@@ -1706,7 +1706,7 @@ function SoulHistoryScreen({ transport, onNavigate }) {
         )}
         {notice ? <p className="setall-notice" role="status">{notice}</p> : null}
         {error ? <p className="setall-error" role="alert">{error}</p> : null}
-        <button className="btn btn-ghost btn-sm hist-back" type="button" onClick={() => onNavigate('/settings/soul')}>
+        <button data-tip="Вернуться к ролям и Соулу" className="btn btn-ghost btn-sm hist-back" type="button" onClick={() => onNavigate('/settings/soul')}>
           <i className="i i-arrow-left" aria-hidden="true" />Роли и Соул
         </button>
       </section>
@@ -1749,10 +1749,10 @@ function SettingsFooter({ model }) {
         {dirty ? 'Несохранённых изменений: ' + dirty : 'Изменения применяются после сохранения'}
       </span>
       <div className="modal-actions">
-        <button className="btn btn-secondary" type="button" disabled={!dirty || model.saving} onClick={model.discard}>
+        <button data-tip="Закрыть без сохранения изменений" className="btn btn-secondary" type="button" disabled={!dirty || model.saving} onClick={model.discard}>
           Отмена
         </button>
-        <button className="btn btn-primary" type="button" disabled={!dirty || model.saving} onClick={() => void model.save()}>
+        <button data-tip="Сохранить настройки в store" className="btn btn-primary" type="button" disabled={!dirty || model.saving} onClick={() => void model.save()}>
           <i className="i i-check" aria-hidden="true" />
           {model.saving ? 'Сохраняю…' : 'Сохранить'}
         </button>
@@ -1805,7 +1805,7 @@ export function SettingsApp({ transport: provided, route }) {
             <>
               <div className="settings-route-head">
                 <div className="settings-route-head-left">
-                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => go(section === 'soul-history' ? '/settings/soul' : '/settings')}>
+                  <button data-tip="Вернуться к списку настроек" className="btn btn-ghost btn-sm" type="button" onClick={() => go(section === 'soul-history' ? '/settings/soul' : '/settings')}>
                     <i className="i i-arrow-left" aria-hidden="true" />
                     {section === 'soul-history' ? 'Роли и Соул' : 'Настройки'}
                   </button>
@@ -1850,8 +1850,8 @@ export function SettingsApp({ transport: provided, route }) {
             <h2 id="set-confirm-title">Уйти без сохранения?</h2>
             <p>Несохранённых изменений: {dirty}. Они пропадут.</p>
             <div className="set-confirm-actions">
-              <button className="btn btn-secondary" type="button" onClick={() => setPending(null)}>Остаться</button>
-              <button
+              <button data-tip="Закрыть диалог и продолжить правку" className="btn btn-secondary" type="button" onClick={() => setPending(null)}>Остаться</button>
+              <button data-tip="Уйти и потерять несохранённые изменения"
                 className="btn btn-primary"
                 type="button"
                 onClick={() => {

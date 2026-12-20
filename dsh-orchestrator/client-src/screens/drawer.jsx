@@ -206,7 +206,7 @@ function ActionNotice({ error, message, onRetry }) {
     <div className={'notice' + (connected ? ' notice--danger' : '')} role="alert">
       <i className={'i ' + (connected ? 'i-alert' : 'i-lock')} aria-hidden="true" />
       <span>{error ? error.message : message}</span>
-      {connected && onRetry ? <button className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>Повторить</button> : null}
+      {connected && onRetry ? <button data-tip="Повторить запрос карточки" className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>Повторить</button> : null}
     </div>
   )
 }
@@ -233,7 +233,7 @@ function MetaItem({ label, value }) {
 /** Идентификатор карточки в мете: кнопка маршрута, если переход передан панелью. */
 function CardLink({ id, onOpenCard, children }) {
   if (!onOpenCard) return <span className="link">{children}</span>
-  return <button className="link" type="button" onClick={() => onOpenCard(id)}>{children}</button>
+  return <button data-tip={'Открыть карточку ' + id} className="link" type="button" onClick={() => onOpenCard(id)}>{children}</button>
 }
 
 /** Мета-блок шапки: только поля, которые реально отдал транспорт карточки. */
@@ -295,7 +295,7 @@ function DrawerHead({ card, cardId, tab, dirty, onTab, onClose }) {
 
   return (
     <div className="drawer-head">
-      <button
+      <button data-tip={dirty ? 'Закрыть с подтверждением: есть несохранённые правки' : 'Закрыть карточку и вернуться на доску'}
         className="btn-icon drawer-close"
         type="button"
         aria-label="Закрыть карточку"
@@ -325,7 +325,7 @@ function DrawerHead({ card, cardId, tab, dirty, onTab, onClose }) {
 
       <nav className="drawer-tabs" role="tablist" aria-label="Разделы карточки">
         {CARD_TABS.map((item) => (
-          <button
+          <button data-tip={'Раздел карточки: ' + item.label}
             key={item.id}
             id={'drawer-tab-' + item.id}
             className="drawer-tab"
@@ -393,16 +393,16 @@ function DescriptionPane({ draft, dirty, pending, error, onDraft, onSave, onRese
     >
       <div className="md-editor">
         <div className="md-toolbar" role="toolbar" aria-label="Форматирование Markdown">
-          <button className="md-btn" type="button" aria-label="Жирный" onClick={() => applyWrap('bold')}>B</button>
-          <button className="md-btn" type="button" aria-label="Курсив" onClick={() => applyWrap('italic')}>I</button>
-          <button className="md-btn" type="button" aria-label="Код" onClick={() => applyWrap('code')}>{'</>'}</button>
-          <button className="md-btn" type="button" aria-label="Список" onClick={applyList}><i className="i i-journal" aria-hidden="true" /></button>
-          <button className="md-btn" type="button" aria-label="Ссылка" onClick={() => applyWrap('link')}><i className="i i-link" aria-hidden="true" /></button>
+          <button data-tip="Жирный текст" className="md-btn" type="button" aria-label="Жирный" onClick={() => applyWrap('bold')}>B</button>
+          <button data-tip="Курсив" className="md-btn" type="button" aria-label="Курсив" onClick={() => applyWrap('italic')}>I</button>
+          <button data-tip="Код" className="md-btn" type="button" aria-label="Код" onClick={() => applyWrap('code')}>{'</>'}</button>
+          <button data-tip="Список" className="md-btn" type="button" aria-label="Список" onClick={applyList}><i className="i i-journal" aria-hidden="true" /></button>
+          <button data-tip="Ссылка" className="md-btn" type="button" aria-label="Ссылка" onClick={() => applyWrap('link')}><i className="i i-link" aria-hidden="true" /></button>
           <span className="md-hint">Markdown · {draft.split('\n').length} строк</span>
-          <button className="md-reset" type="button" onClick={onReset} disabled={!dirty}>
+          <button data-tip="Вернуть текст описания к сохранённому" className="md-reset" type="button" onClick={onReset} disabled={!dirty}>
             <i className="i i-refresh" aria-hidden="true" />Сбросить
           </button>
-          <button className="btn btn-primary btn-sm md-save" type="button" onClick={onSave} disabled={!dirty || pending}>
+          <button data-tip="Сохранить описание в карточку" className="btn btn-primary btn-sm md-save" type="button" onClick={onSave} disabled={!dirty || pending}>
             <i className="i i-check" aria-hidden="true" />Сохранить описание
           </button>
         </div>
@@ -452,7 +452,7 @@ function CommentItem({ cardId, comment, transport, onReload }) {
           <span className="comment-acked"><i className="i i-check" aria-hidden="true" />Прочтение подтверждено</span>
         ) : null}
         {comment.requiresAck && !acked ? (
-          <button className="btn btn-secondary btn-sm ack-btn" type="button" disabled={pending} onClick={confirmAck}>
+          <button data-tip="Отметить комментарий прочитанным" className="btn btn-secondary btn-sm ack-btn" type="button" disabled={pending} onClick={confirmAck}>
             <i className="i i-check" aria-hidden="true" />Подтвердить прочтение
           </button>
         ) : null}
@@ -498,13 +498,13 @@ function CommentsPane({ card, transport, onReload }) {
           onChange={(event) => setText(event.target.value)}
         />
         <div className="composer-row">
-          <label className="switch" title="Роут комментария панели пока не принимает флаг «требует прочтения»">
+          <label className="switch" data-tip="Флаг «требует прочтения»: роут панели его пока не принимает" title="Роут комментария панели пока не принимает флаг «требует прочтения»">
             <input type="checkbox" disabled />
             <span className="switch-track" />
             <span>Требует прочтения</span>
           </label>
           <span className={'composer-count' + (text.length >= COMMENT_MAX ? ' is-over' : '')}>{text.length}/{COMMENT_MAX}</span>
-          <button className="btn btn-secondary btn-sm" type="button" disabled={!text.trim() || pending} onClick={send}>Отправить</button>
+          <button data-tip="Отправить комментарий (Ctrl+Enter)" className="btn btn-secondary btn-sm" type="button" disabled={!text.trim() || pending} onClick={send}>Отправить</button>
         </div>
       </div>
       <ActionNotice error={error} />
@@ -663,7 +663,7 @@ function BriefPane({ cardId, transport, active }) {
           <div className="notice notice--danger" role="alert">
             <i className="i i-alert" aria-hidden="true" />
             <span>{error.message}</span>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={load}>Повторить</button>
+            <button data-tip="Повторить загрузку брифа" className="btn btn-secondary btn-sm" type="button" onClick={load}>Повторить</button>
           </div>
         )
       ) : null}
@@ -689,7 +689,7 @@ function BriefPane({ cardId, transport, active }) {
               </>
             ) : <span className="brief-version-label">v{shown.version}</span>}
             {shown.hash ? <span className="brief-hash mono" title={shown.hash}>{shown.hash.slice(0, 12)}</span> : null}
-            <button className="btn btn-secondary btn-sm brief-copy" type="button" onClick={copy}>
+            <button data-tip="Скопировать бриф в буфер обмена" className="btn btn-secondary btn-sm brief-copy" type="button" onClick={copy}>
               <i className="i i-journal" aria-hidden="true" />Копировать
             </button>
           </div>
@@ -721,7 +721,7 @@ function Lightbox({ attachment, onClose }) {
       aria-label={'Просмотр вложения ' + attachment.name}
       onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
     >
-      <button className="btn-icon card-lightbox-close" type="button" aria-label="Закрыть просмотр" onClick={onClose}>
+      <button data-tip="Закрыть просмотр вложения" className="btn-icon card-lightbox-close" type="button" aria-label="Закрыть просмотр" onClick={onClose}>
         <i className="i i-x" aria-hidden="true" />
       </button>
       <figure className="card-lightbox-figure">
@@ -746,7 +746,7 @@ function ConfirmDialog({ title, text, actions, onClose }) {
         <p className="card-modal-text" id="confirm-text">{text}</p>
         <div className="card-modal-actions">
           {actions.map((action) => (
-            <button key={action.label} className={'btn ' + (action.className ?? 'btn-secondary')} type="button" onClick={action.onClick}>
+            <button data-tip="Выполнить действие и закрыть диалог" key={action.label} className={'btn ' + (action.className ?? 'btn-secondary')} type="button" onClick={action.onClick}>
               {action.label}
             </button>
           ))}
@@ -819,17 +819,17 @@ function AttachmentsPane({ card, transport, onReload }) {
         <div className="attach-filled">
           <div className="attach-head">
             <span className="attach-count">{attachments.length} из {ATTACHMENT_LIMIT.files} файлов</span>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={pickFiles} disabled={pending}>
+            <button data-tip="Добавить вложения: PNG, JPG, WEBP или GIF" className="btn btn-secondary btn-sm" type="button" onClick={pickFiles} disabled={pending}>
               <i className="i i-plus" aria-hidden="true" />Добавить
             </button>
           </div>
           <div className="attach-grid">
             {attachments.map((attachment) => (
               <div className="thumb" key={attachment.id} title={attachment.name + ' · ' + formatSize(attachment.size)}>
-                <button className="thumb-open" type="button" onClick={() => setPreview(attachment)} aria-label={'Открыть ' + attachment.name}>
+                <button data-tip={'Открыть ' + attachment.name + ' на весь экран'} className="thumb-open" type="button" onClick={() => setPreview(attachment)} aria-label={'Открыть ' + attachment.name}>
                   <img src={attachment.url} alt={attachment.name} />
                 </button>
-                <button className="thumb-remove" type="button" aria-label={'Удалить файл ' + attachment.name} onClick={() => setRemoveTarget(attachment)}>
+                <button data-tip={'Удалить вложение ' + attachment.name} className="thumb-remove" type="button" aria-label={'Удалить файл ' + attachment.name} onClick={() => setRemoveTarget(attachment)}>
                   <i className="i i-x" aria-hidden="true" />
                 </button>
               </div>
@@ -855,7 +855,7 @@ function AttachmentsPane({ card, transport, onReload }) {
           <i className="i i-upload" aria-hidden="true" />
           <p className="attach-empty-title">Картинок нет — перетащи сюда</p>
           <p className="attach-empty-text">PNG, JPG, WEBP или GIF. Можно добавить до {ATTACHMENT_LIMIT.files} файлов, 5 МБ каждый.</p>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={pickFiles}>
+          <button data-tip="Добавить вложения: PNG, JPG, WEBP или GIF" className="btn btn-secondary btn-sm" type="button" onClick={pickFiles}>
             <i className="i i-plus" aria-hidden="true" />Добавить
           </button>
         </div>
@@ -970,7 +970,7 @@ function MeasuresPane({ cardId, transport, active }) {
           <div className="notice notice--danger" role="alert">
             <i className="i i-alert" aria-hidden="true" />
             <span>{error.message}</span>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={load}>Повторить</button>
+            <button data-tip="Повторить загрузку замеров" className="btn btn-secondary btn-sm" type="button" onClick={load}>Повторить</button>
           </div>
         )
       ) : null}
@@ -1027,7 +1027,7 @@ function DrawerFooter({ card, transport, onReload }) {
   return (
     <footer className="drawer-foot">
       <div className="drawer-foot-group">
-        <button
+        <button data-tip={canReturn ? 'Вернуть карточку на предыдущий этап' : 'Переход «вернуть» недоступен на этом этапе'}
           className="btn btn-secondary"
           type="button"
           disabled={pending || !canReturn}
@@ -1039,7 +1039,7 @@ function DrawerFooter({ card, transport, onReload }) {
       </div>
       <div className="drawer-foot-group">
         {error ? <span className="foot-error" role="alert">{error.message}</span> : null}
-        <button
+        <button data-tip={canAccept ? 'Принять работу на этом этапе' : 'Переход «принять» недоступен на этом этапе'}
           className="btn btn-primary"
           type="button"
           disabled={pending || !canAccept}
@@ -1254,7 +1254,7 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
             <div className={'notice' + (isNotConnected(error) ? '' : ' notice--danger')} role="alert">
               <i className={'i ' + (isNotConnected(error) ? 'i-lock' : 'i-alert')} aria-hidden="true" />
               <span>{error.message}</span>
-              {isNotConnected(error) ? null : <button className="btn btn-secondary btn-sm" type="button" onClick={reload}>Повторить</button>}
+              {isNotConnected(error) ? null : <button data-tip="Повторить загрузку карточки" className="btn btn-secondary btn-sm" type="button" onClick={reload}>Повторить</button>}
             </div>
           ) : null}
           {card ? (

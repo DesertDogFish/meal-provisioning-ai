@@ -198,6 +198,7 @@ export default `
   /* ---------- состояния S10 внутри каркаса ---------- */
   .orch-states.agents-state { flex: none; height: auto; min-height: 0; padding: 0; overflow: visible; background: transparent; gap: 8px; }
   .agents-state .state-body { padding: 12px 0; }
+.pool-state { min-width: 0; }
 
   /* ---------- экран: AGENTS_CSS из Agents.tsx (1:1) ---------- */
   .agents-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
