@@ -147,6 +147,8 @@ describe('Done и уход из In Progress освобождают агента'
     runningCard();
     store.measurements.add({ cardId: CARD, agent: AGENT, model: MODEL, startTs: '2026-12-19T10:00:00.000Z' });
 
+    // k6007: возврат в Triage требует комментария с причиной после последнего старта.
+    tools.comment(CARD, 'нужна декомпозиция');
     tools.move(CARD, 'Triage', 'нужна декомпозиция');
 
     const card = store.cards.get(CARD);

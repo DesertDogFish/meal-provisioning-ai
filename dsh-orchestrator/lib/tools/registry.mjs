@@ -712,7 +712,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'card_move',
-    description: 'Move a card to another column; moving to Done needs confirm. overridePrev records a manual override of the prev wait (user/lead only).',
+    description: 'Move a card to another column; moving to Done needs confirm; returning a card to Triage needs a card comment with the reason after its last start or move. overridePrev records a manual override of the prev wait (user/lead only).',
     parameters: objectSchema({
       id: text('Card id.'),
       column: text('Target column id or title.'),
