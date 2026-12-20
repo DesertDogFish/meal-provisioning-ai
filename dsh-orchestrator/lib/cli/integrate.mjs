@@ -30,7 +30,8 @@ import { openStore } from '../store/index.mjs';
 import { integrateSlice } from '../services/integrate.mjs';
 import { attributionContext } from '../experiments/effective-settings.mjs';
 import { planBoard } from './migrate-to-store.mjs';
-import { bundleArgs, productScript } from '../runtime-paths.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
+import { main as localCiMain } from '../process/local-ci.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -221,17 +222,13 @@ if (promoChanged) {
 } else {
   console.log('практики: кандидатов на подъём нет');
 }
-// k3865: после мержа - те же CI-шаги локально (lint с бюджетом package.json, тесты,
-// guard --strict --ci). Тестовые фикстуры без package.json (scripts/practices-promote.test.mjs)
-// не проект: им CI-прогон не нужен.
-const ciLocal = productScript('ci-local');
-if (fs.existsSync('package.json') && ciLocal) {
-  try {
-    execFileSync('node', [ciLocal], { stdio: 'inherit' });
-  } catch {
-    // k4550: успешный эффект (мерж) не отменяется красным хвостом - код 1 только у самого мержа.
-    console.error('предупреждение: ci-local после мержа красный - срез слит, но состояние не проходит CI: починить и повторить');
-  }
+// k3865/k5984: после мержа - те же CI-шаги локально (lint с бюджетом package.json, тесты,
+// guard --strict --ci): код шагов в бандле, значения (скрипты, бюджет) - в product package.json.
+// Тестовые фикстуры без package.json (scripts/practices-promote.test.mjs) не проект: им CI не нужен.
+if (fs.existsSync('package.json')) {
+  const code = localCiMain({ root: process.cwd() });
+  // k4550: успешный эффект (мерж) не отменяется красным хвостом - код 1 только у самого мержа.
+  if (code !== 0) console.error('предупреждение: ci-local после мержа красный - срез слит, но состояние не проходит CI: починить и повторить');
 }
 console.log(`интегрировано: ${from} -> ${run(['branch', '--show-current'])}`);
 

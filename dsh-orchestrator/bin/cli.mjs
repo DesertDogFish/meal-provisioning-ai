@@ -33,11 +33,16 @@ import { main as ciStatusMain } from '../lib/services/ci-status.mjs';
 import { runBypassCommand } from '../lib/cli/bypass-count.mjs';
 import { main as autoIterationMain } from '../lib/cli/auto-iteration-worker.mjs';
 import { main as stagesMain } from '../lib/cli/stages.mjs';
+import { main as ciGateMain } from '../lib/process/ci-gate.mjs';
+import { main as stagedScopeMain } from '../lib/process/staged-scope-gate.mjs';
+import {
+  lintBudget, main as ciLocalMain, productSteps, runSteps,
+} from '../lib/process/local-ci.mjs';
 import {
   BYPASS_ERROR_CODE, assertBypassAllowed, forbidBypassOf, importBypassRoute,
 } from '../lib/process/bypass.mjs';
 
-const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list|fix [--file/--out/--card/--event/--commit/--remove …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export | dsh-orchestrator auto-iteration [--store <db>] [--status | --requeue <id|card> | --next] | dsh-orchestrator stages backfill --card <id> [--dry-run] [--sessions-root <dir>]… [--session <id>]… [--store <db>] [--json]';
+const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator ci-gate | dsh-orchestrator local-ci [--e2e] | dsh-orchestrator staged-scope | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list|fix [--file/--out/--card/--event/--commit/--remove …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export | dsh-orchestrator auto-iteration [--store <db>] [--status | --requeue <id|card> | --next] | dsh-orchestrator stages backfill --card <id> [--dry-run] [--sessions-root <dir>]… [--session <id>]… [--store <db>] [--json]';
 
 /** guard для хука: код возврата без выхода (pre-push гоняет шаги после guard). */
 function guardExitCode(options) {
@@ -58,8 +63,16 @@ function exitWithGuard(options) {
   process.exit(guardExitCode(options));
 }
 
-/** pre-commit: guard strict без пуш-правила (дедлок «ревью → Done», k4530). */
+/**
+ * pre-commit: staged ⊆ файлы активных карточек, затем guard strict без пуш-правила
+ * (дедлок «ревью → Done», k4530). Scope-проверка - первая: она дешевле guard.
+ */
 function preCommitHook() {
+  const scope = stagedScopeMain();
+  if (scope !== 0) {
+    process.exitCode = scope;
+    return;
+  }
   exitWithGuard({ strict: true, preCommit: true });
 }
 
@@ -89,7 +102,7 @@ function runProductChecks(refsInput) {
 }
 
 /**
- * pre-push (k5905): то же поведение, что у legacy-хука scripts/install-hooks.mjs.
+ * pre-push (k5905): поведение прежнего продуктового хука, тело ставит hook_install плагина.
  * Процессный/бандловый диапазон - только guard strict --ci; продуктовый - ещё
  * проверки из product.prePush (настройка store: coverage-include, CI-гейт, lint, тесты).
  */
@@ -121,6 +134,30 @@ function recordPushFromHook(refsInput) {
   }
 }
 
+/**
+ * Продуктовые шаги локального CI в хуке: package.json продукта даёт значения (скрипты,
+ * бюджет lint), код шагов - бандла. guard уже прогнан в prePushHook, поэтому в плане его нет.
+ * @returns {number} код возврата первого красного шага или 0.
+ */
+function runProductCi(refsInput) {
+  let pkg;
+  try {
+    pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  } catch (error) {
+    console.log('pre-push: package.json продукта не читается - продуктовые шаги пропущены: ' + (error?.message ?? error));
+    return 0;
+  }
+  let budget;
+  try {
+    budget = lintBudget(pkg);
+  } catch (error) {
+    console.error('pre-push: ' + error.message);
+    return 2;
+  }
+  const plan = [{ name: 'ci-gate', kind: 'ci-gate' }, ...productSteps({ pkg })];
+  return runSteps(plan, { root: process.cwd(), budget, refsInput });
+}
+
 function prePushHook() {
   const refsInput = readStdinRefs();
   const scope = pushScope({ refsInput, cwd: process.cwd() });
@@ -137,6 +174,12 @@ function prePushHook() {
     if (!product.ok) {
       console.error(`pre-push: продуктовая проверка ${product.name} красная - push запрещён.`);
       process.exitCode = 1;
+      return;
+    }
+    const productCi = runProductCi(refsInput);
+    if (productCi !== 0) {
+      console.error('pre-push: локальный CI продукта красный - push запрещён.');
+      process.exitCode = productCi;
       return;
     }
   }
@@ -231,6 +274,18 @@ function main(argv = process.argv.slice(2)) {
     const args = [name, ...rest].filter((item) => item !== undefined);
     if (!args.includes('--store')) args.push('--store', resolveDbPath({}));
     process.exitCode = autoIterationMain(args);
+    return;
+  }
+  if (command === 'ci-gate') {
+    process.exitCode = ciGateMain();
+    return;
+  }
+  if (command === 'staged-scope') {
+    process.exitCode = stagedScopeMain();
+    return;
+  }
+  if (command === 'local-ci') {
+    process.exitCode = ciLocalMain({ argv: [name, ...rest].filter((item) => item !== undefined) });
     return;
   }
   if (command !== 'hook') {

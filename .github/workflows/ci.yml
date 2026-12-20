@@ -116,10 +116,12 @@ jobs:
           fi
           echo "OK: conventional commit title"
 
-  # process-14.12 (P1-1): процессные гейты перестают существовать только на локальном хуке.
-  # Чистый чекаут = те же проверки, что и у коммитера: доска, журналы, гипотезы, дрейф.
+  # k5984: процессные гейты живут в бандле - job гоняет инструменты БАНДЛА, а не скрипты продукта.
+  # guard --strict --ci в CI не возвращается: 16.12.2026 владелец убрал этот шаг
+  # (локальные гейты - pre-commit, iteration-close, spawn-guard); здесь машинные проверки
+  # процесса и тесты бандла, у которых нет продуктовых завязок.
   process-guard:
-    name: Process Guard (board, journals, hypotheses)
+    name: Process Guard (bundle)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -133,24 +135,43 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # npm ci ставит хуки через prepare; отдельный шаг — проверка генератора на месте.
-      - name: install dependencies (prepare ставит хуки)
-        run: npm ci --ignore-scripts=false
-      # mock-digest.test.mjs запускает реальный Chromium (scripts/mock-digest/report.mjs:121):
-      # без браузеров CLI падает до записи артефактов и тест :115 красный.
-      - name: Install Playwright browsers (mock-digest --shots)
-        run: npx playwright install --with-deps chromium
-      # 16.12.2026: шаг guard --strict --ci убран по указанию владельца.
-      # Локальные гейты (pre-commit, iteration-close, spawn-guard) остаются.
+      - name: install dependencies
+        run: npm ci
+      # Без --check: исторические разрывы 2/4 в retro-log дают exit 1 навсегда;
+      # дубли и порядок ловит guard, таблицу оставляем диагностикой.
       - name: drift --strict
         run: node dsh-orchestrator/lib/guard/lib/drift.mjs --strict
-      # Без --check: исторические разрывы 2/4 в retro-log дают exit 1 навсегда;
-      # дубли и порядок ловит guard выше, таблицу оставляем диагностикой.
       - name: iterations table
         run: node dsh-orchestrator/lib/services/iterations.mjs
       - name: board schema
         run: node dsh-orchestrator/lib/cli/kanban.mjs verify
-      - name: process scripts tests
+      # Тесты бандла идут из его каталога: свои node_modules находятся выше по дереву.
+      - name: bundle tests
+        working-directory: dsh-orchestrator
+        run: npm test
+
+  # k5984: тесты продуктовых scripts/ - это тесты ПРОДУКТА, а не процесса: отдельный job.
+  # Раньше они шли внутри process-guard, и процессный job зависел от продуктового npm-скрипта.
+  scripts:
+    name: Product scripts tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # mock-digest.test.mjs запускает реальный Chromium (scripts/mock-digest/report.mjs:121):
+      # без браузеров CLI падает до записи артефактов и тест :115 красный.
+      - name: Install Playwright browsers (mock-digest --shots)
+        run: npx playwright install --with-deps chromium
+      - name: product scripts tests
         run: npm run test:scripts
 
   backend:

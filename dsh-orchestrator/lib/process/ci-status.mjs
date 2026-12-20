@@ -9,7 +9,7 @@
  *   - readCiStatus/writeCiStatus: статус CI в store главного checkout (k5843);
  *     tmp/ci-status.json - только явный экспорт для внешних инструментов (--out).
  *
- * Сами git-вызовы и exit-коды хука - в scripts/pre-push.mjs.
+ * Сами git-вызовы и exit-коды хука - в ci-gate.mjs (бандл, k5984).
  */
 import { ciRedDecision } from './ci-red.mjs';
 import { readCiStatus as readStoreCiStatus, writeCiStatus as writeStoreCiStatus } from '../store/ci-status.mjs';

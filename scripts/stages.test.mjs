@@ -11,7 +11,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
-import { hookBody, hookBodyProblem, prePushHookBody } from '../dsh-orchestrator/lib/guard/lib/hooks.mjs';
 import { JOURNAL_FILES, journalCommitMessage, journalCommitPlan, parseStageBreakdown, stageRecords } from '../dsh-orchestrator/lib/process/stages.mjs';
 
 let dir = null;
@@ -72,22 +71,6 @@ describe('stageRecords (#12)', () => {
   });
 });
 
-describe('хук pre-commit (#14)', () => {
-  it('генератор пишет --pre-commit, pre-push остаётся на --ci', () => {
-    expect(hookBody()).toMatch(/guard\.mjs --strict --pre-commit/);
-    expect(prePushHookBody()).toMatch(/guard\.mjs --strict --ci/);
-    expect(hookBodyProblem('pre-commit', hookBody())).toBe(null);
-  });
-
-  it('старый pre-commit без --pre-commit - проблема с причиной', () => {
-    const old = hookBody().replace(' --pre-commit', '');
-    expect(hookBodyProblem('pre-commit', old)).toMatch(/--pre-commit/);
-  });
-
-  it('хук не от генератора - проблема', () => {
-    expect(hookBodyProblem('commit-msg', '#!/bin/sh\nnode custom.mjs')).toMatch(/не от генератора/);
-  });
-});
 
 describe('коммит журналов (#17)', () => {
   it('в ветке кодера коммитим только известные журналы', () => {
@@ -154,30 +137,3 @@ describe('finish пишет stage-записи (#12)', () => {
   });
 });
 
-describe('dispatch переводит карточку в In Progress (#16)', () => {
-  const setup = () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-progress-'));
-    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'scripts', 'spawn-guard.mjs'), 'process.exit(0);', 'utf8');
-    fs.writeFileSync(path.join(dir, 'brief.md'), 'сгенерировано brief.mjs\nГипотеза цикла: H1\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'task.md'), 'сделай проверяемую работу по карточке', 'utf8');
-    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ rev: 1, cards: [{ id: 'k1', columnId: 'c1', title: 't' }] }), 'utf8');
-    return dir;
-  };
-  const dispatch = () => execFileSync('node', [path.join(process.cwd(), 'scripts', 'dispatch.mjs'), '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md', '--manual', 'тест: нет снимка очереди'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
-
-  it('карточка из Todo с --manual переводится в c2 до отправки', () => {
-    setup();
-    dispatch();
-    const board = JSON.parse(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8'));
-    expect(board.cards.find((c) => c.id === 'k1').columnId).toBe('c2');
-  });
-
-  it('карточка уже в c2 - доска не переписывается', () => {
-    setup();
-    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ rev: 1, cards: [{ id: 'k1', columnId: 'c2', title: 't' }] }), 'utf8');
-    const before = fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8');
-    dispatch();
-    expect(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8')).toBe(before);
-  });
-});
