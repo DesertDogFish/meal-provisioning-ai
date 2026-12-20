@@ -320,7 +320,7 @@ function ComplexitySpectrum({ cards, active, onPick }) {
   return (
     <div className="review-spectrum" role="group" aria-label="Спектр сложности C1-C5">
       {counts.map(({ complexity, count }) => (
-        <button
+        <button data-tip={'Сложность ' + complexity + ': карточек ' + count}
           key={complexity}
           className={'review-spectrum-item' + (active === complexity ? ' is-active' : '')}
           type="button"
@@ -359,7 +359,7 @@ function CandidateTable({ cards, onOpen }) {
             <tr key={card.id}>
               <td><span className="review-c">{card.complexity ?? '—'}</span></td>
               <td>
-                <button className="review-card-link" type="button" onClick={() => onOpen(card)}>
+                <button data-tip={'Открыть карточку ' + card.id + ' на ревью'} className="review-card-link" type="button" onClick={() => onOpen(card)}>
                   <span className="review-card-id mono">{card.id}</span>
                   <span className="review-card-title">{card.title || 'Без названия'}</span>
                 </button>
@@ -386,7 +386,7 @@ function ReviewerQueue({ cards, onOpen }) {
         <ol className="review-rail-list">
           {queue.map((card) => (
             <li key={card.id}>
-              <button className="review-rail-item" type="button" onClick={() => onOpen(card)}>
+              <button data-tip={'Открыть ' + card.id + ' из очереди ревьюера'} className="review-rail-item" type="button" onClick={() => onOpen(card)}>
                 <span className="review-c">{card.complexity ?? '—'}</span>
                 <span className="review-rail-title">{card.title || 'Без названия'}</span>
                 <span className="review-rail-meta">{card.priority ?? 'без P'} · {card.id}</span>
@@ -456,7 +456,7 @@ function VerdictPanel({ candidate, transitions, ready, pending, notice, error, o
         <ReviewChip state={candidate.state} />
       </div>
       <div className="review-verdict-actions">
-        <button
+        <button data-tip={canApprove ? 'Принять срез на этом этапе' : 'Принять нельзя: гейты не пройдены'}
           className="btn btn-primary btn-sm"
           type="button"
           disabled={pending || !canApprove}
@@ -465,7 +465,7 @@ function VerdictPanel({ candidate, transitions, ready, pending, notice, error, o
         >
           <i className="i i-check" aria-hidden="true" />approve
         </button>
-        <button
+        <button data-tip={canBlock ? 'Вернуть срез автору' : 'Вернуть нельзя: гейты не пройдены'}
           className="btn btn-ghost-danger btn-sm"
           type="button"
           disabled={pending || !canBlock}
@@ -500,7 +500,7 @@ function ReviewDrawer({ candidate, transport, onClose, onChanged }) {
       <div className="backdrop" aria-hidden="true" onClick={onClose} />
       <aside className="drawer review-drawer" role="dialog" aria-modal="true" aria-label={'Карточка ' + candidate.id}>
         <div className="drawer-head">
-          <button className="btn-icon drawer-close" type="button" aria-label="Закрыть" onClick={onClose} autoFocus>
+          <button data-tip="Закрыть карточку" className="btn-icon drawer-close" type="button" aria-label="Закрыть" onClick={onClose} autoFocus>
             <i className="i i-x" aria-hidden="true" />
           </button>
           <div className="drawer-top">
@@ -524,7 +524,7 @@ function ReviewDrawer({ candidate, transport, onClose, onChanged }) {
               <i className={'i ' + (isNotConnected(error) ? 'i-lock' : 'i-alert')} aria-hidden="true" />
               <span>{error.message}</span>
               {isNotConnected(error) ? null : (
-                <button className="btn btn-secondary btn-sm" type="button" onClick={reload}>Повторить</button>
+                <button data-tip="Повторить загрузку карточки" className="btn btn-secondary btn-sm" type="button" onClick={reload}>Повторить</button>
               )}
             </div>
           ) : null}
@@ -594,7 +594,7 @@ export function ReviewQueueScreen({ transport }) {
             <h1>Очередь Review</h1>
             <p className="dash-sub">разгрузка Review · кандидаты, вердикты и гейты</p>
           </div>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={reload}>
+          <button data-tip="Перезапросить очередь Review" className="btn btn-secondary btn-sm" type="button" onClick={reload}>
             <i className="i i-refresh" aria-hidden="true" />Обновить
           </button>
         </div>
@@ -627,7 +627,7 @@ export function ReviewQueueScreen({ transport }) {
 
                   <div className="review-toolbar">
                     <div className="seg" role="group" aria-label="Фильтр по вердикту">
-                      <button
+                      <button data-tip="Показать все карточки Review"
                         type="button"
                         className={stateFilter === 'all' ? 'is-active' : undefined}
                         aria-pressed={stateFilter === 'all'}
@@ -636,7 +636,7 @@ export function ReviewQueueScreen({ transport }) {
                         все <span className="review-count">{cards.length}</span>
                       </button>
                       {REVIEW_STATES.map((value) => (
-                        <button
+                        <button data-tip={'Только: ' + REVIEW_STATE_LABELS[value]}
                           key={value}
                           type="button"
                           className={stateFilter === value ? 'is-active' : undefined}
@@ -659,7 +659,7 @@ export function ReviewQueueScreen({ transport }) {
                         onChange={(event) => setQuery(event.target.value)}
                       />
                       {query ? (
-                        <button className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => setQuery('')}>
+                        <button data-tip="Очистить поиск" className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => setQuery('')}>
                           <i className="i i-x" aria-hidden="true" />
                         </button>
                       ) : null}
@@ -684,7 +684,7 @@ export function ReviewQueueScreen({ transport }) {
                           <p className="feed-hint">
                             Ничего не найдено{filterParts.length ? ': ' + filterParts.join(', ') : ''}.
                           </p>
-                          <button className="btn btn-secondary btn-sm" type="button" onClick={resetFilters}>
+                          <button data-tip="Сбросить все фильтры" className="btn btn-secondary btn-sm" type="button" onClick={resetFilters}>
                             Сбросить фильтр
                           </button>
                         </div>

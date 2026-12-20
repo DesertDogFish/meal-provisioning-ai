@@ -111,7 +111,7 @@ function StepNav({ step, onStep }) {
   return (
     <nav className="mzw-steps" aria-label="Шаги мастера">
       {STEPS.map((item, index) => (
-        <button
+        <button data-tip={'Шаг мастера: ' + (item.label ?? item.id) + (step === item.id ? ' · текущий' : '')}
           key={item.id}
           className="mzw-step"
           type="button"
@@ -136,7 +136,7 @@ function ModelStep() {
         <NotConnectedField id="mzw-model" label="id модели" />
       </div>
       <label className="mzw-check">
-        <input type="checkbox" disabled aria-label="Модель понимает картинки" title={NOT_CONNECTED_TITLE} />
+        <input data-tip="Модель понимает картинки (не подключено: нет каталога профиля)" type="checkbox" disabled aria-label="Модель понимает картинки" title={NOT_CONNECTED_TITLE} />
         <span className="mzw-check-box" aria-hidden="true" />
         <span>понимает картинки</span>
       </label>
@@ -165,8 +165,8 @@ function CheckStep() {
         <pre className="mzw-code">не подключено: сниппет собирается по выбранной модели</pre>
       </div>
       <div className="mzw-code-actions">
-        <button className="btn btn-secondary" type="button" disabled title={NOT_CONNECTED_TITLE}><Icon name="copy" />Скопировать сниппет</button>
-        <button className="btn btn-ghost" type="button" disabled title={NOT_CONNECTED_TITLE}><Icon name="expand" />Открыть файл профиля</button>
+        <button data-tip="Скопировать сниппет пула (не подключено: нет чтения профиля)" className="btn btn-secondary" type="button" disabled title={NOT_CONNECTED_TITLE}><Icon name="copy" />Скопировать сниппет</button>
+        <button data-tip="Открыть файл профиля (не подключено: нет роута панели)" className="btn btn-ghost" type="button" disabled title={NOT_CONNECTED_TITLE}><Icon name="expand" />Открыть файл профиля</button>
       </div>
       <div className="mzw-status">
         <span className="field-label">Статус в пуле</span>
@@ -245,9 +245,9 @@ function Footer({ onStep }) {
       <span className="mzw-foot-hint">{foot.hint}</span>
       <div className="modal-actions">
         {foot.back
-          ? <button className="btn btn-secondary" type="button" onClick={() => onStep(foot.back)}>Назад</button>
-          : <a className="btn btn-secondary" href="#/settings">Отмена</a>}
-        <button className="btn btn-primary" type="button" disabled={!foot.next} title={foot.next ? undefined : NOT_CONNECTED_TITLE} onClick={foot.next ? () => onStep(foot.next) : undefined}>{foot.nextLabel}</button>
+          ? <button data-tip="Вернуться к предыдущему шагу" className="btn btn-secondary" type="button" onClick={() => onStep(foot.back)}>Назад</button>
+          : <a data-tip="Выйти из мастера без сохранения" className="btn btn-secondary" href="#/settings">Отмена</a>}
+        <button data-tip={foot.next ? 'Перейти к следующему шагу' : NOT_CONNECTED_TITLE} className="btn btn-primary" type="button" disabled={!foot.next} title={foot.next ? undefined : NOT_CONNECTED_TITLE} onClick={foot.next ? () => onStep(foot.next) : undefined}>{foot.nextLabel}</button>
       </div>
     </div>
   ))

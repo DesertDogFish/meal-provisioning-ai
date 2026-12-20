@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BoardView } from './screens/board.jsx'
 import { CardDrawer } from './screens/drawer.jsx'
 import { StateView } from './screens/placeholder.jsx'
+import { TooltipLayer } from './screens/components.jsx'
 import { MetricsScreen } from './screens/metrics.jsx'
 import { Component as JournalScreen } from './screens/journal.jsx'
 import { Component as SidebarScreen } from './screens/sidebar.jsx'
@@ -837,55 +838,6 @@ table {
 
 /* Уведомления, тултипы */
 
-.tip {
-  position: relative;
-}
-
-.tip::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  z-index: 80;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--tooltip-bg);
-  color: var(--tooltip-fg);
-  font-size: var(--fs-small);
-  line-height: 16px;
-  font-weight: 400;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, 2px);
-  transition:
-    opacity var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
-}
-
-.tip::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 4px);
-  z-index: 81;
-  width: 0;
-  height: 0;
-  border: 4px solid transparent;
-  border-top-color: var(--tooltip-bg);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-50%);
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-
-.tip:hover::after,
-.tip:hover::before,
-.tip:focus-visible::after,
-.tip:focus-visible::before {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
 
 /* ---------- шапка: components.css (.app-header) ---------- */
 /* app-header.html */
@@ -1409,7 +1361,7 @@ function NotificationCenter() {
         <div className="notif-center" style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 100 }}>
           <div className="notif-head">
             <span className="notif-title">Уведомления</span>
-            <button className="notif-readall" type="button" disabled>Прочитать все</button>
+            <button data-tip="Отметить все уведомления прочитанными" className="notif-readall" type="button" disabled>Прочитать все</button>
           </div>
           <div className="notif-list">
             <p style={HINT_STYLE}>Уведомлений нет</p>
@@ -1443,7 +1395,7 @@ function ShellHeader({ path, navigate, theme, transport, onSearch }) {
       </nav>
 
       <div className="app-header-right">
-        <button className="app-project" type="button" aria-label={'Проект: ' + PROJECT_NAME}>
+        <button data-tip={'Проект: ' + PROJECT_NAME + ' - локальный режим'} className="app-project" type="button" aria-label={'Проект: ' + PROJECT_NAME}>
           <i className="i i-folder" aria-hidden="true" />
           <span className="app-project-name">{PROJECT_NAME}</span>
           <i className="i i-chev-down" aria-hidden="true" />
@@ -1459,7 +1411,7 @@ function ShellHeader({ path, navigate, theme, transport, onSearch }) {
         </button>
         <NotificationCenter />
         <details className="app-profile">
-          <summary className="app-avatar" aria-label="Профиль — DD">DD</summary>
+          <summary data-tip="Профиль владельца: настройки и уведомления" className="app-avatar" aria-label="Профиль — DD">DD</summary>
           <div className="app-profile-menu">
             <div className="app-profile-id">
               <span className="app-avatar" aria-hidden="true">DD</span>
@@ -1595,6 +1547,7 @@ export function AppShell({ transport: provided, initialSearch = '' }) {
 
   return (
     <div className="orch-panel-root" data-dsh-panel="orchestrator" data-theme={theme.resolved}>
+      <TooltipLayer />
       <div className="panel-full app-shell">
         <ShellHeader path={path} navigate={navigate} theme={theme} transport={transport} onSearch={setSearch} />
         <main className="content-wrap shell-main">

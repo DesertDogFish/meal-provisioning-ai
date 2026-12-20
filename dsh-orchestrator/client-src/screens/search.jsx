@@ -189,7 +189,7 @@ export function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARC
         onKeyDown={onKeyDown}
       />
       {query ? (
-        <button className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => { setQuery(''); setOpen(false) }}>
+        <button data-tip="Очистить поиск" className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => { setQuery(''); setOpen(false) }}>
           <i className="i i-x" aria-hidden="true" />
         </button>
       ) : null}
@@ -197,7 +197,7 @@ export function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARC
         <div id={listId} role="listbox" aria-label="Результаты поиска" className="gs-list">
           {hint ? <p className="gs-hint">{hint}</p> : null}
           {hits.map((hit, index) => (
-            <button
+            <button data-tip={'Открыть карточку ' + hit.cardId}
               key={hit.cardId} id={optionId(listId, index)} type="button" role="option" className="gs-item"
               aria-selected={index === active} data-card-id={hit.cardId}
               onMouseEnter={() => setActive(index)} onClick={() => pick(hit)}

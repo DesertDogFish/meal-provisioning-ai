@@ -461,7 +461,7 @@ function LiveReport({ state, onReload }) {
       <div className="metric-head">
         <h3>Живой отчёт metrics-report</h3>
         <span className="metric-sub">GET /metrics · агрегаты metric_show</span>
-        <button
+        <button data-tip="Обновить живой отчёт"
           className="btn btn-secondary btn-sm"
           type="button"
           onClick={onReload}
@@ -616,7 +616,7 @@ function ExperimentsSection({ transport }) {
           <h2>Эксперименты</h2>
           <p className="exp-sub">Идущие, последние решения и бюджет ошибок</p>
         </div>
-        <a className="btn btn-secondary btn-sm" href="#/improvements">Улучшения</a>
+        <a data-tip="Открыть экран улучшений: кандидаты, их эффект и архив" className="btn btn-secondary btn-sm" href="#/improvements">Улучшения</a>
         <span className="exp-count">{count}</span>
       </div>
       {state.status === 'not-connected' ? <NotConnected what="у панели нет роута экспериментов" /> : null}
@@ -653,7 +653,7 @@ export function MetricsScreen({ transport }) {
           </div>
           <div className="seg" role="group" aria-label="Период метрик">
             {PERIOD_DAYS.map((value) => (
-              <button
+              <button data-tip={'Период метрик: ' + value + ' дней'}
                 key={value}
                 type="button"
                 className={days === value ? 'is-active' : undefined}

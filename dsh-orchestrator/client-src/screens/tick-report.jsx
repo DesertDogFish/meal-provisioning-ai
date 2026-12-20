@@ -188,8 +188,8 @@ export function TickReportScreen({ transport: provided }) {
         <div className="modal-foot">
           <span className="tr-foot-hint">{disconnected ? state.error.message : 'Отчёт собран по событиям журнала за тик.'}</span>
           <div className="modal-actions">
-            <a className="btn btn-secondary" href="#/board">Закрыть</a>
-            <a className="btn btn-primary" href="#/journal">Открыть журнал</a>
+            <a data-tip="Закрыть отчёт и вернуться на доску" className="btn btn-secondary" href="#/board">Закрыть</a>
+            <a data-tip="Открыть журнал событий" className="btn btn-primary" href="#/journal">Открыть журнал</a>
           </div>
         </div>
       </div>

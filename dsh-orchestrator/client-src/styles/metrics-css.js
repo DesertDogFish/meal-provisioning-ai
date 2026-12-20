@@ -69,6 +69,8 @@ export default `
   .table-card { gap: 10px; }
   .table-scroll { max-height: 258px; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-icon); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
   .iter-table { font-size: var(--fs-small); line-height: var(--lh-small); }
+.derived-metrics { min-width: 0; }
+.derived-table { font-variant-numeric: tabular-nums; }
   .iter-table th { position: sticky; top: 0; z-index: 1; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-weight: 500; text-align: left; white-space: nowrap; }
   .iter-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .iter-table tbody tr:last-child td { border-bottom: 0; }

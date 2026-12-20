@@ -16,6 +16,7 @@ import React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { StateView, STATES_CSS } from './states.jsx'
+import { TooltipLayer } from './components.jsx'
 import { columnFlags, epicIndex, progressOf } from './epic.jsx'
 import { epicTone } from './epic-color.js'
 import { createTransport } from '../transport.js'
@@ -147,7 +148,7 @@ function EpicRow({ epic, children, flags }) {
   const progress = progressOf(children, flags.done)
   return (
     <section className={'sb-epic' + (open ? ' is-open' : '')} data-epic={epicTone(epic.id)} data-epic-id={epic.id}>
-      <button
+      <button data-tip={'Эпик ' + epic.id + ': ' + (open ? 'свернуть' : 'развернуть') + ' подзадачи (' + children.length + ')'}
         className="sb-epic-head"
         type="button"
         aria-expanded={open}
@@ -222,7 +223,7 @@ function Flyout({ side, title, count, onClose, children }) {
       </div>
       {children}
       <div className="sb-flyout-foot">
-        <button className="sb-flyout-collapse" type="button" onClick={onClose}>
+        <button data-tip="Свернуть выезжающую панель" className="sb-flyout-collapse" type="button" onClick={onClose}>
           <Icon name={side === 'left' ? 'chevLeft' : 'chevRight'} />Свернуть
         </button>
       </div>
@@ -338,7 +339,7 @@ function SidebarBoard({ board, settings, transport, onReload, refreshing = false
           </div>
         ) : null}
 
-        {open ? <button className="sb-scrim" type="button" tabIndex={-1} aria-label="Закрыть выезжающую панель" onClick={() => setOpen(null)} /> : null}
+        {open ? <button data-tip="Закрыть выезжающую панель" className="sb-scrim" type="button" tabIndex={-1} aria-label="Закрыть выезжающую панель" onClick={() => setOpen(null)} /> : null}
 
         {open === 'triage' && triage ? (
           <Flyout side="left" title={triage.title} count={counts.get(triage.id) ?? 0} onClose={() => setOpen(null)}>
@@ -352,7 +353,7 @@ function SidebarBoard({ board, settings, transport, onReload, refreshing = false
           <Flyout side="right" title="Done / Archive" onClose={() => setOpen(null)}>
             <nav className="sb-flyout-tabs" role="tablist" aria-label="Готовые и архив">
               {finished.map((column) => (
-                <button
+                <button data-tip={'Показать: ' + column.title}
                   key={column.id}
                   className={'sb-flyout-tab' + (column.id === activeFinished.id ? ' is-active' : '')}
                   type="button"
@@ -487,6 +488,7 @@ export function SidebarScreen({ transport: provided, standalone = false }) {
   const panel = (
     <aside className="orch-sb" aria-label="Боковая панель оркестратора" ref={rootRef}>
       <style>{SIDEBAR_CSS}</style>
+      <TooltipLayer />
       {state.status === 'ready' ? (
         <SidebarBoard board={data.board} settings={data.settings} transport={transport} onReload={reload} refreshing={state.refreshing} settingsError={state.settingsError} />
       ) : (

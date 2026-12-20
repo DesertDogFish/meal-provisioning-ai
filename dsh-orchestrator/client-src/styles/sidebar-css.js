@@ -147,11 +147,8 @@ export default `@scope (.orch-sb) {
   .sb-lever-error { flex: 1; min-width: 0; overflow: hidden; color: var(--danger); font-size: var(--fs-micro); line-height: var(--lh-micro); text-overflow: ellipsis; white-space: nowrap; }
 
   /* ---------- чипы, тултипы, иконки ---------- */
+  .tip { position: relative; } /* пузырь рисует TooltipLayer (position: fixed) */
   .sb-count { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .tip { position: relative; }
-  .tip::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 80; padding: 6px 10px; border-radius: 8px; background: var(--tooltip-bg); color: var(--tooltip-fg); font-size: var(--fs-small); line-height: 16px; font-weight: 400; white-space: nowrap; opacity: 0; pointer-events: none; transform: translate(-50%, 2px); transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
-  .tip:hover::after, .tip:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
-  .sb-head .tip::after { top: calc(100% + 8px); bottom: auto; }
   .sb-icon { width: 16px; height: 16px; flex: none; }
   .sb-strip .sb-icon { width: 12px; height: 12px; }
   .sb-flyout-collapse .sb-icon { width: 14px; height: 14px; }

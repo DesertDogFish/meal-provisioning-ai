@@ -241,7 +241,7 @@ function EmptyArt() {
 
 function RetryButton({ onRetry }) {
   return (
-    <button className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>
+    <button data-tip="Повторить загрузку" className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>
       <Icon name="refresh" />
       Повторить
     </button>
@@ -269,12 +269,12 @@ function ErrorPanel({ error, onRetry, onShowLog }) {
       {error?.hint ? <p className="state-text state-hint">{error.hint}</p> : null}
       <div className="error-actions">
         {onRetry ? (
-          <button className="btn btn-primary" type="button" onClick={onRetry}>
+          <button data-tip="Повторить загрузку" className="btn btn-primary" type="button" onClick={onRetry}>
             <Icon name="refresh" />
             Повторить
           </button>
         ) : null}
-        {onShowLog ? <button className="btn btn-secondary" type="button" onClick={onShowLog}>Показать лог</button> : null}
+        {onShowLog ? <button data-tip="Показать лог ошибки" className="btn btn-secondary" type="button" onClick={onShowLog}>Показать лог</button> : null}
       </div>
     </div>
   )
@@ -286,7 +286,7 @@ function ErrorBar({ error, onRetry, onShowLog }) {
       <Icon name="alert" />
       <span>Не удалось обновить: {error?.message}</span>
       {onRetry ? <RetryButton onRetry={onRetry} /> : null}
-      {onShowLog ? <button className="btn btn-secondary btn-sm" type="button" onClick={onShowLog}>Лог</button> : null}
+      {onShowLog ? <button data-tip="Показать лог ошибки" className="btn btn-secondary btn-sm" type="button" onClick={onShowLog}>Лог</button> : null}
     </div>
   )
 }
@@ -393,7 +393,7 @@ export function StatesScreen() {
               title: 'Разбирать нечего',
               text: 'В Triage нет новых карточек. Приём из Triage открыт — как только появится задача, она окажется здесь.',
               action: (
-                <button className="btn btn-primary" type="button">
+                <button data-tip="Создать карточку (не подключено: нет роута)" className="btn btn-primary" type="button">
                   <Icon name="plus" />
                   Создать карточку
                 </button>
