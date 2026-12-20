@@ -147,6 +147,12 @@
 
 ### Fixed
 
+- k6001: `finalize_slice` уважает лимиты lite-режима. Для карточки в lite-флоу
+  (`presetNameFor` = `lite`) при `liteWork.enabled` объём фактического среза сверяется
+  с `liteWork.maxFiles`/`maxLines` тем же правилом, что legacy-путь (`liteScopeProblems`):
+  файлов и строк (added+deleted по `git --numstat`, бинарные не считаются) не больше потолка.
+  Превышение - отказ `LITE` до коммита и мержа с числами в details; full/standard/quick
+  и выключенный liteWork не затронуты. Тесты: `lib/services/finalize-slice.test.mjs`.
 - k6016: осиротевший worker больше не может записать итерацию повторно. Перед записью
   (`closeIteration`) worker атомарно продлевает lease (`autoIterationQueue.renew`: только
   свой `running` с живым сроком, уже выданный срок не сокращается) и при потерянном lease

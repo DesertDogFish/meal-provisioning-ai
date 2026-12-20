@@ -22,8 +22,10 @@ import { spawnSync } from 'node:child_process';
 import { mainCheckoutRoot } from '../session-files.mjs';
 import { commitMessage, cycleBranch, shortSha } from '../process/slice-cycle.mjs';
 import { sliceTestCommands } from '../process/coder-brief.mjs';
-import { matchAllowed, parseAllowedFiles, parseBriefSlice, PROCESS_ALWAYS_ALLOWED } from '../process/staged-scope.mjs';
+import { liteScopeProblems, matchAllowed, parseAllowedFiles, parseBriefSlice, PROCESS_ALWAYS_ALLOWED } from '../process/staged-scope.mjs';
 import { parseTestCounts } from '../process/test-run.mjs';
+import { DEFAULT_CONFIG } from '../config/defaults.mjs';
+import { presetNameFor } from '../flow-engine/flow-defaults.mjs';
 import { commitSubjectProblem } from '../guard/lib/hooks.mjs';
 import { isLeaseLive, leaseFileIn, normalizeWorktree, readLeases } from '../worktree-lease.mjs';
 import { pauseMeasurement } from './measurement-lifecycle.mjs';
@@ -31,7 +33,7 @@ import { integrateSlice } from './integrate.mjs';
 
 /** Отказы финализации: код - машинный, message - человеческий. */
 export const FINALIZE_REFUSAL_CODES = Object.freeze([
-  'CARD', 'WORKTREE', 'EMPTY', 'FILES', 'MESSAGE', 'COMMIT', 'TESTS', 'DIRTY', 'CI', 'CONFLICT', 'TESTS_AFTER_MERGE',
+  'CARD', 'WORKTREE', 'EMPTY', 'FILES', 'LITE', 'MESSAGE', 'COMMIT', 'TESTS', 'DIRTY', 'CI', 'CONFLICT', 'TESTS_AFTER_MERGE',
 ]);
 
 const MAX_BUFFER = 32 * 1024 * 1024;
@@ -200,6 +202,20 @@ function isAncestor(git, cwd, commit, target) {
   return result.ok ? true : (result.status === 1 ? false : null);
 }
 
+/**
+ * k6001: объём диффа в строках по --numstat - добавленные + удалённые.
+ * Бинарный файл git отдаёт как «-\t-»: он не измеряется и в объём не входит.
+ */
+export function numstatLines(output) {
+  let total = 0;
+  for (const row of String(output ?? '').split(/\r?\n/).filter(Boolean)) {
+    const [added, deleted] = row.split('\t');
+    const lines = Number(added) + Number(deleted);
+    if (Number.isFinite(lines)) total += lines;
+  }
+  return total;
+}
+
 /** Итоговые числа прогонов: сумма по командам; unknown - счётчики не распознаны. */
 function numbersOf(runs = []) {
   const known = runs.filter((run) => run.counts);
@@ -266,6 +282,34 @@ export function finalizeSlice(options = {}) {
   }
   const preCheckOn = preCheck ?? (settings ?? store.settings)?.get?.('integrate.preCheck', true) === true;
 
+  /** Снимок настроек: store-репозиторий или готовый объект плоских ключей (тесты, сервис). */
+  const settingsSnapshot = () => {
+    const source = settings ?? store.settings;
+    if (typeof source?.all === 'function') return source.all();
+    return source && typeof source === 'object' ? source : {};
+  };
+
+  /**
+   * k6001: lite-срез ограничен liteWork.maxFiles/maxLines по фактическому объёму.
+   * Правило одно и то же с legacy-путём (liteScopeProblems). Режим карточки определяет
+   * пресет флоу, а не legacy-переключатель liteWork.enabled: числовой потолок действует
+   * и при выключенном lite-потоке - иначе лимит молча перестаёт защищать lite-карточку.
+   */
+  const liteRefusal = (files, lines) => {
+    const snapshot = settingsSnapshot();
+    if (presetNameFor(cardRow, snapshot) !== 'lite') return null;
+    const cfg = {
+      maxFiles: snapshot['liteWork.maxFiles'] ?? DEFAULT_CONFIG.liteWork.maxFiles,
+      maxLines: snapshot['liteWork.maxLines'] ?? DEFAULT_CONFIG.liteWork.maxLines,
+    };
+    const problems = liteScopeProblems({ cfg, changed: { files, lines } });
+    if (!problems.length) return null;
+    return finish(refusal('LITE', 'lite-срез превышает лимиты liteWork: ' + problems.join('; '), {
+      stage: 'commit',
+      details: { files: files.length, lines, maxFiles: cfg.maxFiles, maxLines: cfg.maxLines },
+    }));
+  };
+
   const dirty = changedPaths(git, wt);
   let commitSha = null;
   let commitCreated = false;
@@ -308,6 +352,8 @@ export function finalizeSlice(options = {}) {
       return finish(refusal('FILES', 'после git add в индексе файлы вне среза: ' + foreign.join(', '), { stage: 'commit' }));
     }
     if (!staged.length) return finish(refusal('EMPTY', 'индекс пуст после git add: коммитить нечего', { stage: 'commit' }));
+    const liteStop = liteRefusal(staged, numstatLines(git(wt, ['diff', '--cached', '--numstat']).stdout));
+    if (liteStop) return liteStop;
     const summary = String(cardRow.title ?? '').trim() || 'срез';
     const text = message ?? commitMessage({ card, type: commitTypeOf(cardRow), summary });
     const problem = commitSubjectProblem(text);
@@ -344,6 +390,8 @@ export function finalizeSlice(options = {}) {
         payload: { files: outside, source: 'finalize_slice git diff ' + target + '...' + branch }, at,
       });
     }
+    const liteStop = liteRefusal(diffFiles, numstatLines(git(wt, ['diff', '--numstat', target + '...HEAD']).stdout));
+    if (liteStop) return liteStop;
     sliceFiles = diffFiles;
   }
   commitSha = git(wt, ['rev-parse', 'HEAD']).stdout.trim();
