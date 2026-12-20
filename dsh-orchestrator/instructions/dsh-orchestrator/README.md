@@ -1,22 +1,22 @@
 # dsh-orchestrator
 
-Плагин-оркестратор проекта meal-provisioning для DeepSeek Harness: доска и карточки,
-пул агентов, цикл среза (кодинг → ревью → мерж → CI), guard и метрики процесса.
-Модель решает содержательное, харнесс делает механическое: тик, спавн, интеграция,
-проверки и замеры идут кодом плагина. Полная спека - `tasks/orchestrator-plugin-epic.md`.
+Плагин-оркестратор для DeepSeek Harness: доска и карточки, пул агентов, цикл среза
+(кодинг → ревью → мерж → CI), guard и метрики процесса. Модель решает содержательное,
+харнесс делает механическое: тик, спавн, интеграция, проверки и замеры идут кодом плагина.
+Полная архитектура - `ARCHITECTURE.md`.
 
 ## Установка
 
-Порядок, предусловия, откат и риски профиля - в
-[`docs/install-plan.md`](../../docs/install-plan.md). Одна команда для бандла:
+Порядок, предусловия, откат и риски профиля - в [`INSTALL.md`](INSTALL.md). Одна команда для
+бандла:
 
 ```text
-plugin_manager { action: "install_bundle", target: "<repo>/skills/dsh-orchestrator" }
+plugin_manager { action: "install_bundle", target: "<repo>/dsh-orchestrator" }
 ```
 
 Совместимость: DSH 0.2.2-rc.5 (`engines.dsh`). После установки выбери пресет
 «Оркестратор» в Settings → режимы и перезапусти DSH; проверка -
-`plugin_manager list_plugins` → `orchestrator-mode` активен.
+`plugin_manager list_plugins` → `@local/dsh-orchestrator` и `preset-orchestrator` активны.
 
 ## Инструменты
 
@@ -49,11 +49,11 @@ plugin_manager { action: "install_bundle", target: "<repo>/skills/dsh-orchestrat
 | `backup_create`, `backup_restore`, `prune_run` | бэкап, восстановление (confirm), чистка журналов (confirm) |
 | `notification_list`, `notification_ack`, `notification_ack_all` | уведомления и счётчик непрочитанных; отметить прочитанным одно или все |
 
-Guard, решение о спавне, интеграция срезов, замеры этапов и iteration-close, релизные
+Guard, решение о спавне, интеграция срезов, замеры этапов и iteration_close, релизные
 проверки и CI-наблюдение, петля метрик, live-status, уведомления, backup/prune - это
 сервисы хоста, а не инструменты: модель их не вызывает, а читает результат
 (`tick_report`, `agent_status`, `ci_status`). Статус доступа к данным - настройка
-`access.dataAuth` (заголовок `X-Orchestrator-Token`, §6.8 спеки).
+`access.dataAuth` (заголовок `X-Orchestrator-Token`).
 
 ## Пресет orchestrator
 
@@ -72,16 +72,15 @@ Guard, решение о спавне, интеграция срезов, зам
   остальные инструменты подключаются как `tools.<имя>` внутри программы.
   В оркестраторском пресете действует то же PTC-правило (`references/ptc.md`).
 
-## Спека и приёмка
+## Документация
 
-- Спека: `tasks/orchestrator-plugin-epic.md` - режим §5.2, инструменты Приложение K,
-  приёмка срезов §18.
-- Приёмка: `docs/acceptance.md` (появится отдельным срезом; до него - §18 спеки).
 - Архитектура - `ARCHITECTURE.md`, карта инструментов и права - `docs/tools.md`,
   установка - `INSTALL.md`, история версий - `CHANGELOG.md`.
+- Подробности процесса - `SKILL.md` и `references/`.
 
 ## Как проверять
 
-- `npm test` - тесты проекта из корня репозитория.
-- `node scripts/guard.mjs --strict` - процессные гейты: доска, журналы, итерации, worktree.
-- `node skills/dsh-orchestrator/scripts/check.mjs` - структура канона режима.
+- `cd dsh-orchestrator && npm test` - тесты пакета (включая док-тесты `test/docs/`).
+- `node dsh-orchestrator/instructions/dsh-orchestrator/scripts/check.mjs` - структура канона режима
+  и гигиена инструкций.
+- Процессные гейты - инструмент `guard_check` (`strict: true` для блокирующего вердикта).

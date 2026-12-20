@@ -1302,7 +1302,7 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
     name = nextAgentName(role, slot.model, store)  // префиксы: coder-/review-/test- + номер слота + жизнь: coder-2d -> coder-2d-2
     worktree = leaseAcquire(name, cardId)          // release старого lease -> acquire новому -> sync; транзакционно с записью spawn_assigned
     applyAssignment(tx):                            // в одной транзакции с spawn_assigned:
-       if card.column_id=='todo' and role=='coder': move card -> in_progress (column_enter; flow_transition start)
+       if card.column_id=='todo' and role=='coder': move card -> in_progress (column_leave/column_enter; flow_transition с event manual_move и reason spawn - как в spawn.mjs и docs/tools.md)
        cards.current_agent=name, current_model=slot.model; card.status='running'; agent.status='running'
     -> assigned({agent:name, ...})
 ```

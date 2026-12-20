@@ -1,190 +1,192 @@
 # Гейты, пул, цикл среза, стенд и диагностика
 
-## guard (`scripts/guard.mjs`)
-- `node scripts/guard.mjs` — мягкий: печатает нарушения и команды починки, exit 0.
-- `node scripts/guard.mjs --strict` — exit 1 при нарушениях (CI, pre-commit хук).
-- `node scripts/guard.mjs --json` — то же ядро в JSON; `--ci` — чистый чекаут/CI (правила,
-  зависящие от настроек сессии, пропускаются).
-- `node scripts/guard-api.mjs --measure --strict` — API-фасад оркестратора: один JSON с проблемами,
-  бюджетами, nextActions и настройками. Код guard ради «что проверить» не читать.
-- Ловит: карточки без файла задачи и файлы без карточки; больше пула карточек In Progress;
-  журналы метрик/ретро старше последнего коммита кода; дрейф доски/итераций/инжекта/метрик;
-  дубли номеров итераций; устаревшую ревизию инжекта; схему комментариев доски
-  (`source` только `human|agent`); гипотезы вне реестра, без наблюдений, букующие, без ротации;
-  висящие старты таймера; мусорные файлы доски; задачи со `Status: DONE`, не перенесённые
-  в `tasks/done/`; простой воркеров без обоснования в последнем ретро; кандидата практик старше
-  окна; подтверждённую теорию без пути; отставшее/просроченное освобождение worktree (lease);
-  недопушенный main дольше `gates.unpushedMainMinutes` или незапушенные approve-коммиты.
-- Красный → выполнить `починить:` / `nextActions`, а не обойти (`--no-verify` только осознанно).
+Все проверки и настройки — через инструменты плагина; JSON-файлы и shell-скрипты для доски,
+пула и журналов не нужны.
 
-## spawn-guard (`scripts/spawn-guard.mjs`)
-`node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл>`
-- карточка есть в доске и в её note есть путь `tasks/<имя>.md`;
+## guard (`guard_check`)
+- `guard_check({})` — мягкий вердикт: `{ok, problems[], passedChecks}`; проблемы с секцией и
+  подсказкой починки.
+- `guard_check({ strict: true })` — то же, но нарушения считаются блокирующими (CI, хуки).
+- `guard_check({ section: 'board' })` — только одна группа: `board`, `journals`,
+  `hypotheses`, `agents`, `delivery`, `hygiene`, `process`.
+- `guard_check({ ci: true })` — чистый чекаут/CI (правила, зависящие от настроек сессии,
+  пропускаются).
+- Код guard ради «что проверить» не читать: вердикт и список проблем даёт инструмент.
+- Ловит: карточки без описания/файла задачи и файлы без карточки; больше пула карточек
+  In Progress; журналы метрик/ретро старше последнего коммита кода; дрейф доски/итераций/
+  инжекта/метрик; дубли номеров итераций; устаревшую ревизию инжекта; схему комментариев
+  доски (`source` только `human|agent`); гипотезы вне реестра, без наблюдений, букующие, без
+  ротации; висящие старты таймера; мусорные файлы доски; задачи со статусом DONE, не
+  перенесённые в архив; простой воркеров без обоснования в последнем ретро; кандидата
+  практик старше окна; подтверждённую теорию без пути; отставшее/просроченное освобождение
+  worktree (lease); недопушенную ветку дольше `gates.unpushedMainMinutes` или незапушенные
+  approve-коммиты.
+- Красный → выполнить подсказку из problems, а не обойти (`--no-verify` только осознанно).
+
+## spawn-гейт (решение `spawn_request`)
+`spawn_request {card, role}` → `assigned` | `idle {reason}`. Сервис проверяет до запуска:
+- карточка есть в доске, её note заполнен;
 - кодер не стартует на карточке в Review без approve-ревью;
 - при переполненном Review новый код не стартует (сначала ревью; локальная очередь снимает лимит);
 - не больше объявленного на модель пула и не больше пула в работе (занятость — по моделям
   активных замеров, имя агента — метка; подсказка «свободен слот на <модель>»);
 - UI-карточки — только моделям с `supportsImages: true`;
-- замер агента открыт ДО spawn-guard: его открывает `spawn_request`/`spawn_assigned` с моделью
-  из пула (ручной `agent-timer start` не нужен и идемпотентен — второго замера не создаёт);
+- замер агента открыт ДО старта: его открывает `spawn_request`/сервис с моделью из пула;
 - журналы метрик/ретро свежее последнего коммита кода;
-- в брифе обязательны блоки `Гипотеза цикла: H…`, `Правила:`, `Проверки:`, `Не коммить`,
+- в брифе обязательны блоки «Гипотеза цикла: H…», «Правила:», «Проверки:», «Не коммить»,
   строка «Изоляция: worktree <своё дерево>» (чужой/упавший worktree не подходит);
 - при свежем красном CI по `pool.branch` продуктовые карточки не стартуют; `ci-red`-карточки
   стартуют всегда (первый слот пула), починка бюджетных гейтов dep/lint/dup/coverage — `ci-red`;
 - пока в работе нет ни одной продуктовой карточки, старты починки CI/гейтов (`ci-red`) не
-  ограничиваются флейк-гейтом, лимитом пула и `processWipLimit` (k3576);
-- dispatch без живого субагента (проверка `list_agents` + `spawn-ack`) — задание в пустоту, guard ловит.
+  ограничиваются флейк-гейтом, лимитом пула и `processWipLimit`;
+- задание в пустоту (нет живого субагента) guard ловит.
 
 ## Ревью
-- **Весь новый функционал и правки гейтов** (`guard`, `spawn-guard`, `iteration-close`, `flow`,
+- **Весь новый функционал и правки гейтов** (`guard`, spawn-гейт, закрытие итерации, `flow`,
   `mode-guard`) идут через независимого ревьюера: вердикт пишется в store инструментом
   `review_verdict` (approve/block, commitRef среза, numbers, notes); автор кода себя не ревьюит.
-  `tasks/reviews.jsonl` — рендер store (`reviews render`), не источник и не обязательный шаг.
-- Ревью идёт по коммиту в read-only снимке:
-  `node scripts/review-checkout.mjs create --card <id> --commit <sha> --reviewer <имя> --from <worktree кодера>`.
+- Ревью идёт по коммиту в read-only снимке (снимок готовит пакет, `lib/cli/review-checkout.mjs`).
   Ревьюер не кодит — только чтение, проверки, вердикт.
 - Вердикт: штатный инструмент `review_verdict` (субагент — `agent` из контекста; lead — явный
   `agent`/`reviewer` или роль `lead`), block пишет `review_return`, повтор по тому же срезу
-  идемпотентен. Approve без целого снимка или от того, кто
-  стартовал кодером по карточке, отклоняется механически.
-- Пороги из `scripts/process-config.json` → `pool`: `reviewRequiredForUi`, `reviewMinPriority: high`,
-  `reviewMinLines: 10`, `reviewSince`; UI-ревью — моделью с картинками.
-- После approve: `node scripts/flow.mjs review --card <id>`.
+  идемпотентен. Approve без целого снимка или от того, кто стартовал кодером по карточке,
+  отклоняется механически. Тесты — `test_verdict`.
+- Пороги из настроек store (`pool`): `reviewRequiredForUi`, `reviewMinPriority: high`,
+  `reviewMinLines: 10`, `reviewSince`; UI-ревью — моделью с картинками. Читать: `setting_show`.
+- После approve — `flow_event` (accept) или дальнейший этап пресета.
 
-## Пул (`scripts/process-config.json` → `pool`)
-Отслеживаемый файл (в git — видят CI и все worktree; `tmp/` — только рантайм). Рядом разделы
-`workers`: `processWipLimit`, `reviewWipLimit`, `reviewFirst`, и `gates`: `unpushedMainMinutes`.
-Значения смотреть: `node scripts/process-settings.mjs --key pool.size` (или `--json`), не угадывать.
+## Пул (настройки store, `pool_show`)
+Источник правды — store `.dsh/orchestrator.db`; смотреть `pool_show` и `setting_show`,
+JSON-файл конфигурации — только формат импорта/экспорта (`config_export`/`config_import`).
+Рядом разделы `workers`: `processWipLimit`, `reviewWipLimit`, `reviewFirst`, и `gates`:
+`unpushedMainMinutes`. Пример настроек процесса:
 ```json
 { "pool": { "models": [
-    { "model": "sub/subq-savant-1.4", "count": 1, "supportsImages": false },
-    { "model": "opencode-go/deepseek-v4.1-flash", "count": 2, "supportsImages": true }
+    { "model": "provider/model-a", "count": 1, "supportsImages": false },
+    { "model": "provider/model-b", "count": 2, "supportsImages": true }
   ], "branch": "main", "worktreePolicy": "all-coders",
   "reviewRequiredForUi": true, "uiCardsOnlyForImageModels": true,
   "reviewMinPriority": "high", "reviewMinLines": 10, "reviewSince": "2026-12-16T04:00:00Z",
   "approvedBy": "owner", "date": "2026-12-15",
   "midSessionChange": { "allowed": true, "requiresApproval": "owner" },
-  "ciReserve": { "enabled": true, "extra": "pool.size", "journal": "tasks/ci-reserve.jsonl" } } }
+  "ciReserve": { "enabled": true, "extra": "pool.size" } } }
 ```
 - Штука модели = 1 кодер + 1 ревьюер этой модели; `1 × A + 2 × B = 3 кодера + 3 ревьюера`.
-  Сейчас: `1 × sub/subq-savant-1.4` (без картинок) + `2 × opencode-go/deepseek-v4.1-flash`
-  (картинки) = 3 кодера и 3 ревьюера.
+  Фактический состав — из `pool_show`, не хардкодится.
 - UI-карточки (код и ревью) — только моделям с `supportsImages: true`; если таких нет — любому слоту.
 - Пул по максимуму: свободный слот не держим при готовых карточках; простой обосновывается строкой.
-- Смена состава посреди сессии — только с разрешения владельца (`approvedBy` + `date`).
-- `tmp/` — эфемерный рантайм (брифы, dispatch, spawned, stand-lock);
-  legacy `tmp/coder-pool.json` / `tmp/worker-settings.json` читаются только как фолбэк.
+- Смена состава посреди сессии — только с разрешения владельца (`approvedBy` + `date`),
+  инструмент `pool_change` (оркестратору — с `ownerInstruction`); каталог — `model_catalog`;
+  проба недоступной модели — `pool_probe`.
+- Рантайм-состояние (брифы, dispatch, замеры, локи, ci-статус) живёт в store; временные
+  файлы — только `tmp/parked/` и `tmp/handover-<card>.md` (контракт инструментов).
 
-## Цикл среза и работа (`scripts/slice.mjs`, `integrate.mjs`)
-1. Кодер в своём worktree (первый шаг — `node scripts/worktree.mjs sync <имя>`) коммитит срез
-   до сдачи в Review.
-2. Ревьюер проверяет коммит в read-only снимке (`review-checkout.mjs create`), не кодит.
-3. Отклонено → карточка обратно в In Progress тому же кодеру.
-4. Принято → оркестратор мержит в ветку `pool.branch` (`integrate.mjs` или `slice.mjs merge`).
-   `integrate.mjs` не мержит новый срез при свежем красном CI на main, кроме `ci-red`-карточек.
-5. Сразу после мержа worktree сносится (`worktree.mjs remove`), lease освобождается
-   (`worktree-lease.mjs`); после Done живой lease ловится guard.
-6. Тесты перед пушем (оркестратор, после мержа): `npm run test` для `src/**`, полный `mvn test`
-   для `backend/**`, при сомнении оба; числа — в карточку. Красный прогон — не пушим.
-7. Пуш в `origin/<pool.branch>` (Git for Windows: `"/d/Program Files/Git/cmd/git.exe" -C <repo>
-   push origin main`) и CI идут своим темпом: Done закрывается по локальной приёмке, не дожидаясь
-   пуша и зелёного CI. Целевые тесты среза — в main сразу после merge; кодеры после merge
-   мержат/ребейзят main.
-- Автоматика шагов: `node scripts/slice.mjs commit|finish|snapshot|review|merge|done|run`.
-  `commit`/`finish` — в worktree кодера; `merge`/`done` — только из главного checkout.
+## Цикл среза и работа
+1. Кодер в своём worktree (первый шаг — `worktree_sync`) работает и сдаёт отчёт без коммита.
+2. Оркестратор финализирует срез `finalize_slice {card}`: коммит worktree, тесты среза,
+   мерж в ветку `pool.branch`, события, карточка в Review; повтор идемпотентен, отказы
+   `EMPTY`/`FILES`/`TESTS`/`CONFLICT`/`CI`/`DIRTY`/`TESTS_AFTER_MERGE`.
+3. Ревьюер проверяет коммит в read-only снимке, не кодит; вердикт — `review_verdict`/
+   `test_verdict`.
+4. Отклонено → карточка обратно в In Progress тому же кодеру.
+5. Принято → срез уже в ветке `pool.branch`; worktree сносится (`worktree_remove`), lease
+   освобождается; после Done живой lease ловится guard.
+6. Тесты перед пушем (оркестратор): тесты затронутой стороны по правилам проекта; числа — в
+   карточку. Красный прогон — не пушим.
+7. Пуш в `pool.branch` (`git_push`) и CI идут своим темпом: Done закрывается по локальной
+   приёмке, не дожидаясь пуша и зелёного CI. Целевые тесты среза — в ветке цикла сразу после
+   merge; кодеры после merge синхронизируют свои деревья.
+- Ручные шаги — `slice_commit`, `slice_merge`, `git_diff`, `git_status`.
 
 ## Пуш и CI как ворота
 - **Пуш при красном CI запрещён** (правило владельца, 16.12.2026): пока последний прогон по
   `pool.branch` красный, не пушим; все кодеры бросаются на фикс CI (`ci-red`, первый слот пула),
-  накопленное заливается вместе с фиксом (хотя бы одним). Статус: `node scripts/ci-status.mjs`
-  → store `ci_status` (sha + упавшие job'ы; нужен `GH_TOKEN`/`GITHUB_TOKEN`; `--out` — файл).
+  накопленное заливается вместе с фиксом (хотя бы одним). Статус — инструмент `ci_status`
+  (sha + упавшие job'ы; нужен токен провайдера).
 - **«Красный» = хоть один job не success** (`failure`, `cancelled`, `timed_out`), а не только
-  conclusion всего прогона. Статус от другого sha spawn-guard не блокирует, но и зелёным не
+  conclusion всего прогона. Статус от другого sha spawn-гейт не блокирует, но и зелёным не
   считается — пересобирать перед стартами при сомнениях.
-- Pre-push и хуки: `scripts/install-hooks.mjs` ставит `pre-commit` (guard --strict), `commit-msg`
-  (Conventional Commits), `pre-push` (`check-coverage-include`, `scripts/ci-local.mjs`,
-  `guard --strict --ci`). `--no-verify` — только аварийно с причиной и планом в файле задачи.
-- `node scripts/ci-local.mjs` — локальный прогон того, что CI проверит после отправки.
+- Git-хуки: `hook_install` ставит `pre-commit` (guard в strict-режиме), `commit-msg`
+  (Conventional Commits), `pre-push` (coverage-include, локальный прогон CI, guard `--strict --ci`);
+  `hook_uninstall` снимает их и возвращает прежние. `--no-verify` — только аварийно с причиной
+  и планом в карточке.
+- Локальный прогон того, что CI проверит после отправки, — штатным средством пакета
+  (`lib/guard/lib/hooks.mjs`); вручную дублировать не нужно.
 
 ## Гейты закрытия, локальная очередь, CI-резерв
-- Закрытие карточки — только полным `guard --closing-card <id> --closing-iteration <n>`
-  (его зовёт `iteration-close.mjs`); голый `--closing-card` без номера итерации — красный.
-- Done закрывается по локальной приёмке (принятый результат + запись итерации `iteration-close`),
+- Закрытие карточки — только полным guard закрытия (`closing-iteration` в `iteration_close`);
+  голое закрытие без номера итерации — красный.
+- Done закрывается по локальной приёмке (принятый результат + запись итерации `iteration_close`),
   без ожидания пуша и зелёного CI; worktree после Done ловится по живому lease.
-- Ворота k4004: `guard` красный, если `pool.branch` впереди `origin/<branch>` дольше
+- Ворота k4004: guard красный, если `pool.branch` впереди `origin/<branch>` дольше
   `gates.unpushedMainMinutes` (сейчас 30) или содержит незапушенные approve-коммиты (нет
   `origin/<branch>` — гейт не блокирует и пишет строку).
 - Внешний блокер (нет пуша/CI) → явная локальная очередь:
-  `node scripts/lib/local-queue.mjs open --reason "…"` (`tasks/local-queue.jsonl`) снимает
-  `reviewWipLimit` в guard/spawn-guard; выход по свежему зелёному CI — `close` (без зелёного CI
-  отказывает).
+  `lib/guard/lib/local-queue.mjs open --reason "…"` снимает `reviewWipLimit` в guard/spawn-гейте;
+  выход по свежему зелёному CI — `close` (без зелёного CI отказывает).
 - CI-резерв: пул встал (CI красный / пул кончился) → временное расширение на размер пула под
-  CI-only карточки: `node scripts/lib/ci-reserve.mjs open --card <id> --reason "…"`; после
+  CI-only карточки: `lib/guard/lib/ci-reserve.mjs open --card <id> --reason "…"`; после
   зелёного CI — `close`.
 
-## Worktree (`scripts/worktree.mjs`, `scripts/worktree-lease.mjs`)
-- `node scripts/worktree.mjs add <имя>` → новый worktree + ветка от текущего main, junction
-  `node_modules`, копия `.env`; `sync <имя>` — fetch + merge origin/main (отказ при грязном дереве;
-  отставшее дерево — ложный красный guard, k4191); `remove <имя>` — снос дерева и ветки + запись
-  в журнал сносов.
+## Worktree (`worktree_*`)
+- `worktree_add` — новый worktree + ветка от ветки цикла, линк `node_modules`, копия `.env`,
+  lease; `worktree_sync` — fetch + merge ветки цикла (отказ при грязном дереве; отставшее
+  дерево — ложный красный guard); `worktree_remove` — снос дерева и ветки + освобождение lease;
+  `worktree_list` — осмотр деревьев и занятости.
 - Worktree упавшего кодера не переиспользовать; под каждый запуск — свежее дерево.
-- Lease — `node scripts/worktree-lease.mjs acquire|...`; после Done живой lease — нарушение.
+- Lease — часть инструментов worktree; после Done живой lease — нарушение.
 - Субагент запускается с `cwd` = его worktree: OPS-инструменты пишут в корень workspace сессии,
-  иначе правки в worktree получают `ACCESS_DENIED` (k3958, k4303, k4156).
+  иначе правки в worktree получают `ACCESS_DENIED`.
 
-## Стенд (`scripts/stand-lock.mjs`)
-`acquire --owner <имя> [--reason e2e] [--timeout 60]` · `release --owner <имя>` · `status`.
-TTL 30 минут: упавший агент не держит стенд вечно. Перед гейтами стенд должен быть поднят:
-`node scripts/backend.mjs status` (:8080), фронт :5173; готовность — короткой пробой порта,
-а не «на глаз» (`backend.mjs ensure|doctor|up|wait|down`).
+## Стенд и общий стенд проекта
+Замок и готовность общего стенда — по правилам проекта (один владелец замка на проверку,
+TTL, короткая проба порта вместо «на глаз»). Гейты и e2e идут при поднятом стенде.
 
-## Review-first (`scripts/process-config.json` → `workers`)
-`reviewWipLimit` (сейчас 3) и выключатель правила `reviewFirst`. Если Review переполнен, кодеру
-сначала дают ревью. Локальная очередь снимает `reviewWipLimit`. Ревьюер стартует на
-Review-карточке без approve — approve выдаёт он сам.
+## Review-first (настройки `workers`)
+`reviewWipLimit` и выключатель правила `reviewFirst` — в настройках store (`setting_show`).
+Если Review переполнен, кодеру сначала дают ревью. Локальная очередь снимает `reviewWipLimit`.
+Ревьюер стартует на Review-карточке без approve — approve выдаёт он сам.
 
 ## Свежесть журналов
-Метрики и ретро должны быть свежее последнего коммита кода (`src backend e2e`); подтверждение —
-запись итерации с k-id коммита, а не mtime. Поэтому `iteration-close` пишется до коммита закрытия.
+Метрики и ретро должны быть свежее последнего коммита кода; подтверждение — запись итерации
+с k-id коммита, а не mtime. Поэтому `iteration_close` пишется до коммита закрытия.
 
 ## Долги, журналы, практики, теории (только штатные команды)
-```bash
-node scripts/waivers.mjs list --expiring 14   # исключения: renew/resolve/add — жизненный цикл
-node scripts/rotate-journal.mjs --file tasks/retro-log.md [--apply]  # ротация с архивом
-node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята|ожидает-ci --evidence "…"
-node scripts/practices.mjs list               # активных/кандидатов/бюджет; promote-all на интеграции
-node scripts/theories.mjs gate                # подтверждённая без пути — exit 1
+```ts
+await tools.journal_rotate({ file: 'retro-log', apply: true })   // план по умолчанию
+await tools.journal_fix({ journal: 'retros', id: '…' })          // правка строки по id
+await tools.metric_show({})                                      // агрегаты
+await tools.log_tail({ limit: 40 })                              // хвост событий
+await tools.improvement_list({})                                 // кандидаты улучшения
 ```
-- `scripts/process-config.json` — pool/workers/gates; `tmp/` — только рантайм;
-  `process-settings.mjs --key <ключ>` — значение, источник, смысл; пороги — в
-  `scripts/process-budget.json`, молча поднимать нельзя (waiver в `tasks/waivers.jsonl`).
-- Вайверы: просроченный снова блокирует; ручная правка `tasks/waivers.jsonl` — обход.
-- Журналы: после ротации `node scripts/iterations.mjs --check` и `guard-api`; ручная резка запрещена.
-- Практики: `docs/practices.md` — бюджет 60 активных / 18 КБ; кандидат старше окна
-  `practicesCandidateWindow` (1 итерация) — красный guard; `integrate.mjs` после мержа вызывает
-  `practices.mjs promote-all` и коммитит `chore(<card>): promote practices`.
-- Теории: store (`theories`), `tasks/theories.jsonl` — рендер: `add --card --agent --report` → `check --id T-… --status … --evidence "…"`
-  → `route --path card|inject|practices --reason "…"` (ровно один путь) → `gate`; перенос/экспорт —
-  `dsh-orchestrator theories import|render|check`.
+- Вайверы, гипотезы, практики и теории — штатными модулями пакета
+  (`dsh-orchestrator/lib/cli/waivers.mjs`, `hypotheses.mjs`, `practices.mjs`, `theories.mjs`);
+  ручная правка журналов и реестров — обход. Просроченный вайвер снова блокирует.
+- Журналы: после ротации — `guard_check({ strict: true })`; ручная резка запрещена.
+- Практики: журнал практик проекта — бюджет 60 активных / 18 КБ; кандидат старше окна
+  `practicesCandidateWindow` (1 итерация) — красный guard; интеграция продвигает кандидатов
+  коммитом `chore(<card>): promote practices`.
+- Теории: store (`theories`), внешний реестр — только рендер/экспорт:
+  `dsh-orchestrator theories import|render|check`; подтверждённая без пути — красный guard,
+  опровергнутая не даёт ни карточки, ни бюджета.
 
 ## PTC-режим и вызовы инструментов
 - В пресете «Оркестратор» действует `tool-executor-ptc`: напрямую вызывается только `run_code`;
   остальные инструменты — `await tools.<имя>(args)` внутри программы; прямой вызов любого другого
   инструмента даёт `UNKNOWN_TOOL` до политики. Имена и сигнатуры — из SDK текущего шага.
-- Независимые read-only проверки (доска + guard-api + drift + process-settings + git и т.п.) можно
+- Независимые read-only проверки (доска + `guard_check` + `setting_show` + git и т.п.) можно
   выполнять одним `run_code` с `Promise.all`, возвращая наружу только компактную сводку, если это
   быстрее и экономит токены. Мутации — последовательно; долгие команды — через `timeoutMs` (по
   умолчанию 120 с, потолок 600 с) или в фоне. После аборта/таймаута проверь эффекты перед повтором.
-- Известные грабли: `ops_edit_file` может отдать OS `ACCESS_DENIED` на writable-по-ACL файле (в
-  `tasks/` и worktree; баг OPS-воркера, k3992/k1848) — не править ACL и не ретраить циклом; один
-  fallback — нативный `edit` из SDK или `ops_write_file` полной записью по ревизии. Подробности и
-  каркасы — `references/ptc.md`.
+- Известные грабли: `ops_edit_file` может отдать OS `ACCESS_DENIED` на writable-по-ACL файле
+  (в файлах проекта и worktree; баг OPS-воркера, k3992/k1848) — не править ACL и не ретраить циклом;
+  один fallback — нативный `edit` из SDK или `ops_write_file` полной записью по ревизии.
+  Подробности и каркасы — `references/ptc.md`.
 
 ## Инструменты плагина в гейтах
 
-Источник правды гейтов — store `.dsh/orchestrator.db` (SQLite, схема v5), а не JSON доски:
-`.dsh-kanban.json` — архив и формат импорта/экспорта (`board_export`/`board_import`; импорт
+Источник правды гейтов — store `.dsh/orchestrator.db` (SQLite, схема v19), а не JSON доски:
+JSON-дамп — архив и формат импорта/экспорта (`board_export`/`board_import`; импорт
 по умолчанию dry-run, запись только с `confirm`). Store один на корень проекта (worktree
 сводится к главному checkout). Панель `@local/dsh-orchestrator` читает тот же store через
 `/api/orchestrator/*`, её мутации идут теми же `card_*`-инструментами с актором `user`:
@@ -214,31 +216,29 @@ node scripts/theories.mjs gate                # подтверждённая б�
 `log_tail`, `check_run`), а не вызывает механику.
 
 ## Диагностика процесса
-```bash
-node scripts/iterations.mjs        # дубли и разрывы номеров итераций
-node scripts/hypotheses.mjs        # что движется, буксует, мёртво
-node scripts/metrics-report.mjs    # агрегат по карточке и куда бить циклу
-node scripts/drift.mjs             # все расхождения источников правды
-node scripts/feedback-verify.mjs   # советы агентов, уже исправленные в коде
-node scripts/tools-map.mjs --check # каждый скрипт описан в AGENTS.md
-node scripts/dashboard.mjs --write # пересобрать docs/dashboard.md
-node scripts/card-context.mjs --card <id>  # история карточки, файлы, k-id
-node scripts/tick-report.mjs       # тик-отчёт 9 разделов из источников правды
-node scripts/process-settings.mjs  # все настройки процесса разом
-node scripts/guard-api.mjs --measure --strict  # API-фасад guard
+```ts
+await tools.tick_report({})          // тик-отчёт: работа, итерация, гипотезы, калибровка, пул
+await tools.metric_show({})          // агрегаты метрик за окно
+await tools.guard_check({ strict: true })  // все расхождения и проблемы
+await tools.card_show({ id: '<id>' })     // история карточки, комментарии, события
+await tools.agent_status({})          // живые/зависшие агенты
 ```
+Штатные модули пакета для отчётов — `dsh-orchestrator/lib/cli/metrics-report.mjs`,
+`feedback-verify.mjs`, `hypotheses.mjs`.
 
 ## Данные
-- Писать в походах можно только в полигон 37 «AGENT TEST»; походы владельца 1 и 2 — чтение.
-- После проверок: `node scripts/polygon.mjs --reset` → эталон (0 чеков, 0 отметок, 1 приём).
+- Данные владельца — только чтение; тестовые изменения — в отдельном тестовом наборе
+  (полигоне проекта) по его правилам; после проверок вернуть эталон.
 
 ## Чтение вывода: хвосты, а не полотно (владелец 13.12.2026)
 
 - Сначала `tail`/`grep` по выводу, а не полный лог:
-  `git log -3 --oneline`, `mvn … | grep -E "Tests run:|BUILD" | tail -3`, `node scripts/guard.mjs | head -10`.
-- Большие отчёты (mvn, eslint json, диффы) оставляй в файле и бери оттуда только цифры и номера строк.
-- В контекст оркестратора попадает только сводка; полотно читает сабагент или оно лежит в `tmp/`.
-- Исключение: когда нужна причинно-следственная связь (разбор падения) - читай нужный фрагмент целиком, а не хвост.
+  `git log -3 --oneline`, вывод тест-раннера `| grep -E "Tests run:|BUILD" | tail -3`.
+- Большие отчёты (полные прогоны тестов, JSON линтера, диффы) оставляй в файле и бери оттуда
+  только цифры и номера строк.
+- В контекст оркестратора попадает только сводка; полотно читает сабагент или оно лежит в файле.
+- Исключение: когда нужна причинно-следственная связь (разбор падения) - читай нужный фрагмент
+  целиком, а не хвост.
 
 ## Пул по максимуму (владелец 13.12.2026)
 

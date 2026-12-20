@@ -6,66 +6,63 @@
 ## Порядок источников
 
 1. **Доска** — store `.dsh/orchestrator.db` через `orchestrator_status` (сводка по колонкам;
-   срез карточек — `card_find`, одна — `card_show`). JSON `.dsh-kanban.json` — архив, а не рантайм:
-   в него не писать, обмен — `board_export`/`board_import`. Панель `@local/dsh-orchestrator`
-   показывает тот же store (`/api/orchestrator/*`), CLI `node scripts/kanban.mjs list` — только
-   когда инструментов доски нет.
-2. **Файл задачи** активной карточки `tasks/<имя>.md`: цель, подзадачи, заметки, чекбоксы.
-   Статус в шапке — производный от колонки (k4156), руками помеченную строку не править.
-3. **Git**: `git status --short` (чужие незакоммиченные файлы не трогать), `git log --oneline -10`.
-4. **Guard, дрейф и настройки**: `node scripts/guard-api.mjs --measure --strict`,
-   `node scripts/drift.mjs`, `node scripts/process-settings.mjs --json` — что рассогласовано,
-   какой пул/лимиты/ветка/ворота. Красное чини по `nextActions`.
-5. **Журналы**: хвост `tasks/retro-log.md`, последние строки `tasks/metrics-log.md`,
-   открытые гипотезы `tasks/improvement-cycle.md` (`node scripts/hypotheses.mjs`),
-   практики `node scripts/practices.mjs list`, теории `node scripts/theories.mjs gate`;
-   числа из store — `metric_show`, хвост событий — `log_tail`.
-6. **Флоу активной карточки**: `node scripts/flow.mjs status --card <id>` (`tmp/flow/<id>.json`).
-7. **Настройки процесса**: `scripts/process-config.json` (pool + workers + gates; в git) —
-   `node scripts/process-settings.mjs --key pool.size`. **Рантайм `tmp/`**:
-   `node scripts/stand-lock.mjs status` (замок стенда), `tmp/dispatch-*.json` (кому что отправлено),
-   `node scripts/ci-status.mjs` → store `ci_status` (sha + упавшие job'ы; `--out` — файл), локальная очередь
-   `tasks/local-queue.jsonl`, CI-резерв `tasks/ci-reserve.jsonl`.
-8. **Worktree и lease**: `git worktree list`, `node scripts/worktree-lease.mjs ...` (живой lease
-   после Done — нарушение); `node scripts/card-context.mjs --card <id>` для истории карточки.
+   срез карточек — `card_find`, одна — `card_show`). JSON-дамп — только импорт/экспорт
+   (`board_export`/`board_import`), в рантайме его не читаем и не пишем. Панель
+   `@local/dsh-orchestrator` показывает тот же store (`/api/orchestrator/*`).
+2. **Карточка активной работы** — `card_show`: note, комментарии, бриф (`brief_show`),
+   события и дети. Карточка самодостаточна: описание, решения и числа живут в ней; если
+   проект ведёт файл задачи, его путь указан в note.
+3. **Git**: `git_status` (или `git status --short`; чужие незакоммиченные файлы не трогать),
+   `git_diff`; история — `git log --oneline -10`.
+4. **Guard и настройки**: `guard_check({ strict: true })` — что рассогласовано (секции
+   board, journals, hypotheses, agents, delivery, hygiene, process); `setting_show({})` /
+   `config_show` — действующие настройки и их источники (пул, лимиты, ветка, ворота);
+   `pool_show` — фактический пул store. Красное чини по проблемам из ответа guard.
+5. **Журналы и метрики**: `metric_show` (агрегаты за окно), `log_tail` (хвост событий по
+   курсору), `tick_report` (работа в процессе, последняя итерация, калибровка, гипотезы,
+   следующая карточка, пул), `improvement_list` (кандидаты улучшения).
+6. **Флоу активной карточки**: `card_show` (события `flow_transition`/`manual_move`) и
+   `check_run` (сохранённые проверки и stage-события); переходы — `flow_event`.
+7. **Настройки и пул**: `setting_show({})` / `config_show`, `pool_show`. Рантайм:
+   `ci_status` (sha + упавшие job'ы), `agent_status` (живые/зависшие агенты),
+   локальная очередь и CI-резерв — модули пакета (`lib/guard/lib/local-queue.mjs`,
+   `lib/guard/lib/ci-reserve.mjs`).
+8. **Worktree и lease**: `worktree_list` (живой lease после Done — нарушение),
+   `card_show` для истории карточки.
 
 ## Чеклист (копировать в работу)
 
-- [ ] `orchestrator_status`: есть ли In Progress? Если да — беру её первой; в работе не больше пула
-      (сейчас 1×`sub/subq-savant-1.4` + 2×`opencode-go/deepseek-v4.1-flash` = 3 кодера + 3 ревьюера;
-      значения — из `process-settings.mjs`, а не из памяти).
+- [ ] `orchestrator_status`: есть ли In Progress? Если да — беру её первой; в работе не больше
+      пула (`pool_show`: count/maxWorkers/busy/free — значения из store, а не из памяти).
 - [ ] PTC: помню, что напрямую вызывается только `run_code`, остальные инструменты — через
       `await tools.<имя>(args)` внутри программы; стартовые независимые проверки можно собрать в один
       `run_code` (`Promise.all`) и вернуть только сводку (`references/ptc.md`).
-- [ ] Если In Progress нет, а Review переполнен (`reviewWipLimit`) — сначала ревью; локальная очередь
-      снимает лимит явным `local-queue.mjs open`.
-- [ ] Файл задачи открыт и обновлён до первой правки; `Status:` не править руками.
-- [ ] `guard-api --measure --strict` зелёный; красное чинится по `nextActions`/`починить:`.
-- [ ] `drift.mjs` не показывает расхождений (или они записаны в задачу).
-- [ ] Пул/ветка/ворота прочитаны из `process-settings.mjs` (`pool_show` — фактический пул store);
-      worktree под мою карточку свежий (`worktree.mjs add`/`sync`), lease взят, стенд поднят или
-      замок свободен.
-- [ ] Замер открыт ДО spawn-guard самим `spawn_request`/`spawn_assigned` (модель из `pool.models`,
-      оценка из карточки; ручной `agent-timer start` не нужен), бриф с «Изоляция: worktree …»;
-      после dispatch — живой субагент и `spawn-ack`.
-- [ ] Ревью — по коммиту в read-only снимке (`review-checkout.mjs create`, approve с `--review-dir`);
-      ревьюер не кодит и не совпадает с автором.
-- [ ] Пуш/CI: `ci-status.mjs` свежий; при красном CI — не пушим, `ci-red` первым слотом.
-- [ ] Гипотеза цикла выбрана (`node scripts/hypotheses.mjs`), она одна.
+- [ ] Если In Progress нет, а Review переполнен (`workers.reviewWipLimit` из `setting_show`) —
+      сначала ревью; локальная очередь снимает лимит явным `open`.
+- [ ] Карточка открыта (`card_show`) и обновлена до первой правки.
+- [ ] `guard_check({ strict: true })` зелёный; красное чинится по списку проблем.
+- [ ] Пул/ветка/ворота прочитаны из `setting_show`/`config_show` (`pool_show` — фактический
+      пул store); worktree под мою карточку свежий (`worktree_add`/`worktree_sync`), lease взят,
+      стенд поднят или замок свободен.
+- [ ] Замер открыт ДО старта агента самим `spawn_request` (модель из пула, оценка из
+      карточки; ручной таймер не нужен), бриф содержит «Изоляция: worktree …»;
+      после запуска — живой субагент и `agent_status`.
+- [ ] Ревью — по коммиту в read-only снимке (снимок готовит пакет, `lib/cli/review-checkout.mjs`);
+      вердикт — `review_verdict`; ревьюер не кодит и не совпадает с автором.
+- [ ] Пуш/CI: `ci_status` свежий; при красном CI — не пушим, `ci-red` первым слотом.
+- [ ] Гипотезы и калибровка — из `tick_report`.
 - [ ] Понятно, чем закончилась прошлая итерация (ретро/метрика/карточка), и что осталось.
-- [ ] Оценка времени (C1–C5) и доклад по тику — по `skills/orchestrator.md` §«Тик каждые 3 минуты».
+- [ ] Оценка времени (C1–C5) и доклад по тику — по `references/estimation.md` и `tick_report`.
 
 ## Если доски нет
 
-Работать строго по `tasks/*.md`: статус в шапке файла, всё для доски — в «Заметки» с `[BOARD]`.
-Не выдумывать карточки и не писать в файл доски руками: JSON доски меняется только
-`board_import` с `confirm`, store не редактируется в обход инструментов.
+Это блокер: остановись и сообщи. Карточки не выдумываются, доска и store не правятся файлами
+или SQL в обход инструментов; обмен — только `board_import`/`board_export` с `confirm`.
 
 ## Handoff в конце сессии
 
 Перед завершением оставить состояние вне чата:
 - комментарий в карточку с результатом и числами (`card_comment`);
-- обновлённый файл задачи (чекбоксы, заметки, «Результаты»);
-- закрытая итерация (`iteration-close`), если работа была;
-- при незавершённом флоу — `flow.mjs status` и запись «следующий шаг» в карточку;
+- закрытая итерация (`iteration_close`), если работа была;
+- при незавершённом флоу — запись «следующий шаг» в карточку;
 - пуш/CI-статус, worktree/lease и локальная очередь — в карточке; живой worktree не бросать без lease.

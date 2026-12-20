@@ -19,10 +19,10 @@
 
 | Обход | Где отказ | Штатный путь |
 |---|---|---|
-| `reviews import` из `tasks/reviews.jsonl` (ручная строка журнала) | сервис `importReviews` и CLI | `review_verdict` / `review-record.mjs` с `--review-dir` и `--tests` |
+| `reviews import` из файла-рендера (ручная строка журнала) | сервис `importReviews` и CLI | `review_verdict` / `test_verdict` |
 | `setting_change` по `pool.models` (удаление/правка модели) | инструмент `setting_change` | `pool_change({ model, count })`; `count: 0` выключает модель, не удаляя запись |
 | `setting_change` по `gates.forbidBypass = false` не владельцем | инструмент `setting_change` | решение владельца в его сессии |
-| `journals import`, `theories import`, `ci-status import` из файла | CLI `dsh-orchestrator` | `iteration_close`, `theories check/add`, `ci_status` |
+| `journals import`, `theories import`, `ci-status import` из файла | CLI `dsh-orchestrator` | `iteration_close`, `ci_status`; теории и журналы — штатный CLI `dsh-orchestrator` |
 | `--no-verify` на коммите/пуше | **технически не запретить**: git не зовёт хук | починить причину красного guard/CI; обход обязан быть учтён в журнале |
 | прямой SQL / ручной CLI в store | **технически не перекрыть** | только инструменты плагина; расхождения ловят guard, drift и аудит receipts |
 
@@ -32,26 +32,28 @@ Git не сообщает плагину, что коммит сделан с `-
 Поэтому защита - явный учёт, а не мнимое «запрещено»:
 
 - маркеры (`no-verify`, `обход`, `owner-ok`, `stages-na`, `force-reason`, `ownerApprovals`)
-  пишутся в `tasks/retro-log.md`, `tasks/metrics-log.md`, `tasks/improvement-cycle.md`;
-  поиск литеральный - слово «обход» считается в любом контексте, поэтому в ретро не пиши
-  его про обычный цикл по массиву (иначе маркер живёт 5 итераций и красит guard);
-- `node scripts/bypass-count.mjs [--window N] [--since N] [--json]` (или
-  `dsh-orchestrator bypass`) считает маркеры по итерациям; exit 1 - маркер в последних
-  5 итерациях;
+  пишутся в журналы процесса (ретро, метрики, цикл улучшений) штатными инструментами
+  (`iteration_close`, `journal_fix`) и их рендером из store; поиск литеральный - слово «обход»
+  считается в любом контексте, поэтому в ретро не пиши его про обычный цикл по массиву (иначе
+  маркер живёт 5 итераций и красит guard);
+- `dsh-orchestrator bypass [--window N] [--since N] [--json]` считает маркеры по итерациям;
+  exit 1 - маркер в последних 5 итерациях;
 - при `gates.forbidBypass=true` guard добавляет правило `обход` (секция `process`) с теми же
   попаданиями - красный, пока маркер держится в пороговом окне. Журналы читаются из
   **главного checkout**: копия в worktree не прячет обход. Включение ручки может сразу дать
   красный, если в последних 5 итерациях уже есть маркеры, - это и есть учёт, а не поломка;
-- git-хуки (`hook_install`) запускают `guard --strict`, поэтому правило действует и на коммит,
-  и на пуш; сам флаг `--no-verify` хук не отменяет.
+- git-хуки (`hook_install`) запускают guard в strict-режиме, поэтому правило действует и на
+  коммит, и на пуш; сам флаг `--no-verify` хук не отменяет.
 
 ## Диагностика
 
 ```bash
-node scripts/bypass-count.mjs            # таблица маркеров и вердикт порога
-node scripts/bypass-count.mjs --json     # машиночитаемо
-node scripts/guard-api.mjs --strict      # guard целиком, правило «обход»
-setting_show({ key: "gates.forbidBypass" })
+dsh-orchestrator bypass            # таблица маркеров и вердикт порога
+dsh-orchestrator bypass --json     # машиночитаемо
+```
+```ts
+await tools.guard_check({ strict: true })        // guard целиком, правило «обход»
+await tools.setting_show({ key: 'gates.forbidBypass' })
 ```
 
 ## Что не меняется

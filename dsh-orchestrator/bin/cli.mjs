@@ -163,6 +163,10 @@ const HOOKS = new Map([
 
 function main(argv = process.argv.slice(2)) {
   const [command, name, ...rest] = argv;
+  if (command === '--help' || command === '-h' || command === 'help') {
+    console.log(USAGE);
+    return;
+  }
   if (command === 'bypass') {
     // Аргументы отчёта - всё после имени команды (name здесь ещё не подкоманда).
     process.exitCode = runBypassCommand(argv.slice(1));

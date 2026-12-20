@@ -1,6 +1,6 @@
 # Changelog
 
-Все заметные изменения режима оркестратора meal-provisioning (`skills/dsh-orchestrator`).
+Все заметные изменения режима оркестратора (`@local/dsh-orchestrator`, пакет `dsh-orchestrator`).
 Формат - [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версирование -
 [SemVer](https://semver.org/lang/ru/): major - несовместимая переделка режима (persona или
 контракт инструментов), minor - новые инструменты/настройки совместимо, patch - тексты и
@@ -72,8 +72,7 @@
   `store.journals.iterations.get/update/remove(id)` и `retros.get/update/remove(id)`,
   инструмент `journal_fix` (или `dsh-orchestrator journals fix --id …`) меняет строку в store,
   пишет событие `journal_row_changed` в той же транзакции и перерендеривает
-  `tasks/metrics-log.md` / `tasks/retro-log.md` из store — прямой SQL и ручная резка файла
-  больше не нужны.
+  журналы метрик и ретро из store — прямой SQL и ручная резка файла больше не нужны.
 - k5917: реестр инструментов сверен с доками бандла. В `lib/tools/registry.mjs` зарегистрированы
   обещанные в `SKILL.md` инструменты брифа `brief_set` / `brief_show` / `brief_list`
   (полный текст брифа в render, доменные отказы `CARD_NOT_FOUND` / `BRIEF_NOT_FOUND` через
@@ -158,7 +157,7 @@
 ### Changed
 
 - k5877: настройки процесса (pool, workers, gates, liteWork, agents, ownerApprovals и пути
-  журналов итерации) читаются из store (`settings`); `scripts/process-config.json` -
+  журналов итерации) читаются из store (`settings`); JSON-файл конфигурации процесса -
   только формат импорта/экспорта (`lib/config/cli.mjs import|export`). Состав ключей процесса -
   один реестр `PROCESS_SETTING_KEYS` в `lib/store/settings.mjs`.
 
@@ -232,7 +231,7 @@ JSON-файлы доски и журналов; CLI проекта остают�
   (мерж среза, авто-проверка списка файлов, причины отказа `dirty|files|ci|conflict`),
   release/CI-адаптер (`GitProvider` github или manual; без токена/git - честный `unknown`),
   metrics/experiments, live-status (статус из инфраструктуры, не heartbeat агента), notify
-  (матрица событие × канал, дедуп 10 мин), backup/prune, tmp/worktree.
+  (матрица событие × канал, дедуп 10 мин), backup/prune, временные файлы и worktree.
 - **Панель (client, React/TS).** Экраны S1–S10: полная панель (Доска · Метрики · Журнал ·
   Настройки), боковая компактная, drawer карточки «наезд» (описание, комментарии с ack,
   история, вложения), метрики, журнал с live-паузой, модалка настроек (9 разделов +
@@ -276,10 +275,10 @@ JSON-файлы доски и журналов; CLI проекта остают�
 - Настройки меняются только по явной команде владельца с `ownerInstruction`; без неё -
   `NEEDS_OWNER_INSTRUCTION`. Воркеры не меняют настройки - только `setting_propose`.
   Владелец в UI/чате от своего имени инструкцию не прикладывает.
-- CLI-скрипты проекта - тонкие клиенты store, а не самостоятельные писатели JSON-доски и
-  журналов; `scripts/process-config.json` читается один раз при импорте настроек и дальше
+- Внешние CLI проекта - тонкие клиенты store, а не самостоятельные писатели JSON-доски и
+  журналов; JSON-файл конфигурации процесса читается один раз при импорте настроек и дальше
   плагином не пишется.
-- `tasks/*.md` больше не источник правды: задача живёт в карточке (note/комментарии);
+- Markdown-файлы задач больше не источник правды: задача живёт в карточке (note/комментарии);
   файлы архивируются при cutover, а не удаляются молча.
 - JSON доски и журналов - только импорт/экспорт (`board_export`/`board_import`).
 - Старая штатная панель доски DSH отключается и не используется («висит, не работаем»).
@@ -298,7 +297,7 @@ JSON-файлы доски и журналов; CLI проекта остают�
 **Порядок**
 1. Backup: снапшот БД перед импортом (`VACUUM INTO .dsh/backups/`); плановые бэкапы -
    ежедневно, 7 копий.
-2. Dry-run: `node scripts/migrate-to-store.mjs` - по умолчанию ничего не пишет, печатает план
+2. Dry-run: `node dsh-orchestrator/lib/cli/migrate-to-store.mjs` - по умолчанию ничего не пишет, печатает план
    и отчёт сверки (`--json` - машинный вид, пути источников переопределяются флагами).
 3. Проверить отчёт N→N: карточки, комментарии, вложения, замеры, настройки. Любое
    расхождение - ошибка.
@@ -314,7 +313,7 @@ JSON-файлы доски и журналов; CLI проекта остают�
   requires_ack); вложения из `images[]`.
 - Журналы: `metrics-raw.jsonl` → measurements + events (started/stage/finish), `retro-log.md`
   → события `iteration_closed`, комментарии доски → `comment_added`.
-- Настройки из `scripts/process-config.json` (pool.models, pool.branch, review.wipLimit,
+- Настройки из JSON-файла конфигурации процесса (pool.models, pool.branch, review.wipLimit,
   agents.maxSessionMinutes) - только ещё не заданные ключи, каждое изменение событием
   `settings_change`.
 
@@ -326,18 +325,18 @@ JSON-файлы доски и журналов; CLI проекта остают�
   откатиться на backup.
 
 **Что изменилось для CLI-пользователей**
-- Скрипты проекта (`kanban.mjs`, `flow.mjs`, `guard.mjs` и др.) остаются, но работают как
-  тонкие клиенты store; прямой правки `.dsh-kanban.json` больше нет.
+- Внешние CLI проекта остаются, но работают как тонкие клиенты store; прямой правки
+  `.dsh-kanban.json` больше нет.
 - JSON остаётся только для импорта/экспорта: `board_export` - read-only дамп (секреты
   исключены, события окном с лимитом), `board_import` - dry-run по умолчанию, запись только
   с `confirm: true`, receipt по sha256 файла, сверка N→N по таблицам, отказ при чужой версии
   схемы или секретах в дампе.
-- `tasks/*.md` перестают быть источником правды; `scripts/process-config.json` больше не
-  пишется плагином.
+- Markdown-файлы задач перестают быть источником правды; JSON-файл конфигурации процесса
+  больше не пишется плагином.
 - Инструменты вызываются внутри `run_code`: `await tools.<имя>(args)`.
 
 **Оговорки первого прогона**
-- `release.*` не импортируется - в process-config источника нет; `release_id` карточек null.
+- `release.*` не импортируется - в JSON-конфиге процесса источника нет; `release_id` карточек null.
 - Тип карточки из метки доски: `bug` → type bug, остальное - feat.
 - id вложения выдаёт store (UUID), а не sha256 содержимого.
 - `finish` не отдельный kind: закрывает `measurement.finish_ts`.
@@ -345,9 +344,8 @@ JSON-файлы доски и журналов; CLI проекта остают�
 
 ## Ссылки
 
-- SPEC плагина: `tasks/orchestrator-plugin-epic.md` (v4.1 - архитектура, данные, флоу,
-  сервисы, инструменты, UI, миграция, кодовые контракты).
-- UI-SPEC панели (S1–S10): `../meal-provisioning-notes/UI-SPEC.md`; модель данных панели -
-  `../meal-provisioning-notes/UI-DATA-MODEL.md` (пути - от корня репозитория).
+- SPEC плагина v4.1 (архив в репозитории проекта) - архитектура, данные, флоу, сервисы,
+  инструменты, UI, миграция, кодовые контракты.
+- UI-SPEC панели (S1–S10) и модель данных панели - заметки проекта (соседний checkout).
 - Архитектура: `ARCHITECTURE.md`; карта инструментов: `docs/tools.md`; установка:
   `INSTALL.md`.
