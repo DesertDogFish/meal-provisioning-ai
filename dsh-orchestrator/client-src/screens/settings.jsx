@@ -28,7 +28,13 @@ import SETTINGS_CSS from '../styles/settings-css.js'
 import { createTransport, notConnected, ToolError } from '../transport.js'
 import { StateView, STATES_CSS } from './states.jsx'
 import { Component as SettingsAccess } from './access.jsx'
-import { deprecatedSettingReason } from '../../lib/store/settings-audit.mjs'
+import {
+  REGISTRY, TIER_ORDER, TIERS, defaultDraft, derivedGroupOf, derivedGroupTitle, describeConsumer,
+  describeEffect, describeRange, partitionEntries, readonlyReasonOf, settingMeta, tierOf,
+} from './settings-catalog.mjs'
+
+/** Реестр строки живёт в каталоге; экранный модуль оставляет прежний публичный экспорт. */
+export { settingMeta } from './settings-catalog.mjs'
 
 /** Главный маршрут экрана: остальные - разделы и подстраницы. */
 export const path = '/settings'
@@ -44,16 +50,16 @@ export const ROLES = Object.freeze([
 
 /** Разделы S6: id маршрута, подпись навигации и заголовок панели. */
 export const SECTIONS = Object.freeze([
-  Object.freeze({ id: 'models', nav: 'Модели и лимиты', icon: 'i-cpu', title: 'Модели и лимиты', description: 'Пул воркеров: модели, число слотов и лимиты агентов. Значения можно править.' }),
-  Object.freeze({ id: 'access', nav: 'Доступ', icon: 'i-key', title: 'Доступ', description: 'Git-токен и доступ к данным. В UI показываются только флаги и источник секрета.' }),
-  Object.freeze({ id: 'board', nav: 'Доска', icon: 'i-board', title: 'Доска', description: 'Что показывать на доске и как выглядит интерфейс.' }),
-  Object.freeze({ id: 'flow', nav: 'Флоу и типы', icon: 'i-layers', title: 'Флоу и типы', description: 'Пресеты этапов и редактор типов карточек.' }),
-  Object.freeze({ id: 'release', nav: 'Релиз и проверки', icon: 'i-flag', title: 'Релиз и проверки', description: 'Проверки, которые должны пройти до перехода карточки в Pre-release.' }),
-  Object.freeze({ id: 'automation', nav: 'Автоматизация', icon: 'i-bolt', title: 'Автоматизация', description: 'Что оркестратор делает без участия человека.' }),
-  Object.freeze({ id: 'notifications', nav: 'Уведомления', icon: 'i-bell', title: 'Уведомления', description: 'Какие события и по каким каналам приходят. Строка - событие, столбец - канал.' }),
-  Object.freeze({ id: 'experiments', nav: 'Эксперименты', icon: 'i-activity', title: 'Эксперименты', description: 'Веса боли, параметры запуска и журнал экспериментов.' }),
-  Object.freeze({ id: 'data', nav: 'Данные', icon: 'i-database', title: 'Данные', description: 'Где лежит база оркестратора и сколько места она занимает.' }),
-  Object.freeze({ id: 'all', nav: 'Все настройки', icon: 'i-sliders', title: 'Все настройки', description: 'Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом.' }),
+  Object.freeze({ id: 'models', nav: 'Модели и лимиты', icon: 'i-cpu', title: 'Модели и лимиты', description: 'Пул воркеров, лимиты и политика ревью. Ручные настройки сверху, производные значения - ниже.' }),
+  Object.freeze({ id: 'board', nav: 'Доска', icon: 'i-board', title: 'Доска', description: 'Поведение доски и отображение в панели. Устаревшие ключи - в свёрнутом разделе.' }),
+  Object.freeze({ id: 'automation', nav: 'Автоматизация', icon: 'i-bolt', title: 'Автоматизация', description: 'Права, lite-поток, бриф, тик и согласования владельца.' }),
+  Object.freeze({ id: 'release', nav: 'Релиз и проверки', icon: 'i-flag', title: 'Релиз и проверки', description: 'Ветки, проверки, пуш и мерж, ворота процесса.' }),
+  Object.freeze({ id: 'flow', nav: 'Флоу и типы', icon: 'i-layers', title: 'Флоу и типы', description: 'Ручной режим флоу и типы карточек; пресеты - только если заданы.' }),
+  Object.freeze({ id: 'experiments', nav: 'Эксперименты', icon: 'i-activity', title: 'Эксперименты', description: 'Параметры экспериментальной петли, жизненный цикл улучшений и журнал.' }),
+  Object.freeze({ id: 'access', nav: 'Доступ', icon: 'i-key', title: 'Доступ', description: 'Git-токен и доступ к данным: секреты показываются флагом, служебные ключи - только просмотр.' }),
+  Object.freeze({ id: 'notifications', nav: 'Уведомления', icon: 'i-bell', title: 'Уведомления', description: 'Каналы уведомлений: в текущей версии все ключи устарели и показаны только для старых БД.' }),
+  Object.freeze({ id: 'data', nav: 'Данные', icon: 'i-database', title: 'Данные', description: 'Хранилище, журналы процесса и маркер миграции доски.' }),
+  Object.freeze({ id: 'all', nav: 'Все настройки', icon: 'i-sliders', title: 'Все настройки', description: 'Полный реестр: ручные сверху, справочные и устаревшие ниже; поиск и фильтр по уровню.' }),
   Object.freeze({ id: 'soul', nav: 'Роли и Соул', icon: 'i-user', title: 'Роли и Соул', description: 'Соул владельца, вставки оркестратора и история версий.' }),
 ])
 
@@ -69,171 +75,6 @@ export const SUBROUTES = Object.freeze([
   Object.freeze({ path: '/settings/soul/history', label: 'История версий' }),
   Object.freeze({ path: '/sidebar', label: 'Все настройки в боковой панели' }),
 ])
-
-/* ---------- реестр §6.6: тип, границы и описание ключа ---------- */
-
-const bool = (label, hint) => ({ kind: 'boolean', label, hint })
-const int = (label, hint, min, max) => ({ kind: 'number', label, hint, min, max, integer: true })
-const dec = (label, hint, min, max) => ({ kind: 'number', label, hint, min, max })
-const str = (label, hint, extra = {}) => ({ kind: 'string', label, hint, ...extra })
-const sel = (label, hint, options, labels) => ({ kind: 'select', label, hint, options, labels })
-const secret = (label, hint) => ({ kind: 'secret', label, hint })
-const json = (label, hint, valueType) => ({ kind: 'json', label, hint, valueType })
-const readonly = (label, hint) => ({ kind: 'readonly', label, hint })
-
-/** Ключи раздела: один список на секцию, чтобы реестр читался как S6-навигация. */
-function registryOf(section, specs) {
-  return Object.entries(specs).map(([key, spec]) => [key, { section, ...spec }])
-}
-
-const REGISTRY = new Map([
-  ...registryOf('models', {
-    'pool.models': json('Модели пула', 'Имя модели, слоты, maxWorkers и поддержка картинок.', 'array'),
-    'pool.branch': str('Ветка цикла среза', 'Сюда интегрируются принятые срезы.'),
-    'pool.slotSemantics': sel('Слот пула', 'exclusive - один кодер, pair - кодер и ревьюер одной модели.', ['exclusive', 'pair'], { exclusive: 'Один кодер', pair: 'Кодер + ревьюер' }),
-    'review.wipLimit': int('Лимит Review', 'Сколько карточек в Review, пока новые старты кодеров запрещены.', 1, 10),
-    'agents.maxSessionMinutes': int('Максимальная сессия', 'Минут жизни агента до пересоздания по TTL.', 1, 1440),
-    'agents.maxContextTokens': int('Контекст агента', 'Порог контекста, после которого сессия сворачивается.', 0, Number.MAX_SAFE_INTEGER),
-    'agents.maxWorkersWarn': int('Порог воркеров', 'Предупреждение о числе кодеров на модель.', 1, 64),
-    'agents.stalePingMin': int('Порог зависания', 'Минут без контакта с агентом до пометки «завис».', 1, 120),
-    'agents.stallMin': int('Порог перехвата', 'Минут без действий, файлов и отчёта до признака «завис» и штатного перехвата.', 1, 1440),
-  }),
-  ...registryOf('access', {
-    'git.token': secret('Git-токен', 'Чтение и запись репозитория. Текущее значение не показывается.'),
-    'access.dataAuth': bool('Требовать data-токен', 'Токен обязателен даже с loopback-адреса.'),
-    'access.tokenHash': readonly('Хэш data-токена', 'Значение не отдаётся: только флаг «задан».'),
-    'secretKeySource': sel('Источник ключа секретов', 'Откуда берётся ключ шифрования секретов.', ['env', '.dsh/.secret']),
-  }),
-  ...registryOf('board', {
-    'board.mode': sel('Режим доски', 'kanban - обычный, release - по релизам.', ['kanban', 'release']),
-    'board.intakeOpen': bool('Принимать из Triage', 'Открыт ли вход новым карточкам.'),
-    'board.stop': bool('Стоп-кран доски', 'Останавливает работу оркестратора до выключения.'),
-    'board.doneLimit': int('Лимит Done', 'Сколько завершённых карточек держать на доске.', 0, 1000),
-    'board.archiveAfterDays': int('Архив: порог, дней', 'После порога карточка уходит в архив.', 0, 3650),
-    'board.theme': sel('Тема', 'Тема панели.', ['system', 'light', 'dark'], { system: 'Системная', light: 'Светлая', dark: 'Тёмная' }),
-    'board.density': sel('Плотность', 'Плотность интерфейса.', ['comfortable', 'compact'], { comfortable: 'Комфортная', compact: 'Компактная' }),
-  }),
-  ...registryOf('flow', {
-    'flow.presets': json('Пресеты флоу', 'Этапы и переходы пресетов.', 'array'),
-    'flow.types': json('Типы карточек', 'Цвет, пресет, Testing и картинки каждого типа.', 'array'),
-    'flow.manualMode': bool('Ручной режим флоу', 'Останавливать переходы до решения оркестратора.'),
-  }),
-  ...registryOf('release', {
-    'release.sourceBranch': str('Исходная ветка', 'Интеграционная ветка, откуда берётся релиз.'),
-    'release.branchPattern': str('Шаблон релизной ветки', 'Имя релизной ветки по шаблону.'),
-    'release.targetBranch': str('Целевая ветка', 'Куда мержится релиз.'),
-    'release.checks': json('Проверки релиза', 'Команда, обязательность, таймаут и when каждой проверки.', 'array'),
-    'release.ciTimeoutMin': int('Таймаут CI', 'Сколько минут ждать CI релиза.', 1, 240),
-    'release.pushBy': sel('Кто пушит релиз', 'Владелец, оркестратор или автоматически.', ['owner', 'orchestrator', 'auto']),
-    'release.gitProvider': sel('Провайдер', 'auto - GitHub при токене, иначе manual.', ['auto', 'github', 'manual'], { auto: 'Авто', github: 'GitHub', manual: 'manual' }),
-    'release.autoPush': bool('Авто-пуш', 'Пушить срез после зелёных проверок.'),
-    'release.autoMergePr': bool('Авто-мерж ПР', 'Мержить ПР после зелёного CI и approve.'),
-    'release.blockRemindMin': int('Напоминание блокировки', 'Как часто напоминать о заблокированных мержах.', 0, 1440),
-    'integrate.preCheck': bool('Проверки перед интеграцией', 'Гонять проверки перед мержем среза.'),
-  }),
-  ...registryOf('automation', {
-    'automation.autoRetry': bool('Авто-ретраи', 'Повторять упавшие проверки до двух раз.'),
-    'automation.failoverModels': bool('Failover моделей', 'Переводить карточку на резервную модель при сбое провайдера.'),
-    'automation.sandboxWrite': sel('Режим записи', 'Права песочницы: full, confirm или readonly.', ['full', 'confirm', 'readonly'], { full: 'Полный доступ', confirm: 'С подтверждением', readonly: 'Только чтение' }),
-    'automation.agentCannotChangeSettings': bool('Агент не меняет настройки', 'Воркеры могут только предложить изменение.'),
-    'automation.leadCanChangeSettings': bool('Оркестратор меняет по команде', 'Только по явной команде владельца из чата.'),
-    'automation.errorBudgetWindowCards': int('Окно бюджета ошибок', 'Сколько карточек смотреть для доли красных.', 5, 200),
-    'automation.errorBudgetMaxRedPct': int('Бюджет ошибок, %', 'Порог красных в окне бюджета.', 1, 100),
-    'tick.intervalSec': int('Интервал тика', 'Период тика оркестратора, секунд.', 1, 3600),
-    'suspended.remindMin': int('Напоминание suspended', 'Как часто напоминать о suspended-карточках.', 0, 1440),
-    'prev.waitRemindMin': int('Ожидание prev', 'Сколько минут ждать prev-карточку перед напоминанием.', 1, 10080),
-    'orchestration.singleOrchestrator': bool('Один оркестратор', 'Один оркестратор на проект.'),
-    'stages.required': bool('Требовать замеры этапов', 'Агент обязан писать stage-замеры.'),
-    'slice.maxFiles': int('Файлов в срезе', 'Сколько файлов может менять один срез.', 1, 20),
-    'retry.backoff': sel('Паузы повторов', 'Интервалы повторов в секундах.', ['10/30/60', '30/60/120']),
-    'brief.injectLimit': sel('Что в брифе', 'Только id (ids) или полные тексты (full).', ['ids', 'full'], { ids: 'Только id', full: 'Полные тексты' }),
-    'worktree.syncBeforeCommit': bool('Синхронизация worktree', 'Синхронизировать с веткой перед коммитом.'),
-    'agent.reuse': bool('Переиспользовать агентов', 'Живой агент вместо нового на каждую карточку.'),
-    'agentCannotChangeSettings': readonly('Легаси-алиас', 'Устаревший ключ: читается только для старых БД.'),
-  }),
-  ...registryOf('notifications', {
-    'notifications.events': json('Матрица уведомлений', 'Событие × канал (чат, тост, звук).', 'object'),
-    'notifications.sound': sel('Звук уведомления', 'Щелчок, уву или без звука.', ['click', 'uwu', 'none'], { click: 'Щелчок', uwu: 'Уву', none: 'Без' }),
-    'notifications.volume': dec('Громкость', 'Громкость звука уведомлений, 0..1.', 0, 1),
-  }),
-  ...registryOf('experiments', {
-    'experiments.painWeights': json('Веса боли', 'Вес каждой метрики в функции боли.', 'object'),
-    'experiments.maxConcurrent': int('maxConcurrent', 'Сколько экспериментов идёт одновременно.', 1, 16),
-    'experiments.nStopCards': int('nStop карточек', 'Сколько карточек на руку до остановки.', 1, 1000),
-    'experiments.nStopEvents': int('nStop событий', 'Сколько событий на руку до остановки.', 1, 10000),
-    'experiments.killCriterion': dec('kill-критерий', 'Доля ухудшения, при которой эксперимент останавливается (0..1).', 0, 1),
-    'experiments.calibrationWindow': int('Окно калибровки', 'Окно калибровки k, карточек; 0 — вся история.', 0, 180),
-  }),
-  ...registryOf('data', {
-    'storage.maxDbBytes': int('Предел базы', 'Предел размера базы, байт.', 256 * 1024 * 1024, 1024 * 1024 * 1024),
-    'storage.backupKeep': int('Хранить backup', 'Сколько backup-копий держать.', 1, 100),
-    'storage.eventsDays': int('События, дней', 'Сколько дней хранить события.', 1, 3650),
-    'storage.measurementDays': int('Замеры, дней', 'Сколько дней хранить замеры.', 1, 3650),
-    'storage.retentionDays': int('Ретенция журнала', 'Общая ретенция событий, дней; 0 - хранить всё.', 0, Number.MAX_SAFE_INTEGER),
-    'storage.pruneToMb': int('Prune до', 'До какого размера чистить базу, МБ; 0 - не чистить.', 0, Number.MAX_SAFE_INTEGER),
-  }),
-  ...registryOf('data', {
-    'migration.complete': readonly('Миграция завершена', 'Маркер полноты переноса доски в store.'),
-    'migration.at': readonly('Миграция: время', 'Когда маркер записан.'),
-    'migration.counts': readonly('Миграция: числа', 'Карточки, комментарии и замеры на момент переноса.'),
-  }),
-])
-
-/** Ключи с пространством имён: роль Соула, вставки и произвольные secret.*. */
-const KEY_PATTERNS = Object.freeze([
-  { pattern: /^role\.soul\./, spec: { section: 'soul', kind: 'readonly', label: 'Соул роли', hint: 'Правится в разделе «Роли и Соул».' } },
-  { pattern: /^role\.insertions\./, spec: { section: 'soul', kind: 'readonly', label: 'Вставки роли', hint: 'Правятся в разделе «Роли и Соул».' } },
-  { pattern: /^secret\./, spec: { section: 'access', kind: 'secret', label: 'Секрет', hint: 'Значение не отдаётся: только флаг «задан».' } },
-])
-
-/** Вид контрола по типу строки реестра хоста (number/select/secret/json/…). */
-function kindOfType(type, editable) {
-  if (editable === false) return 'readonly'
-  switch (type) {
-    case 'boolean': return 'boolean'
-    case 'number': return 'number'
-    case 'select': return 'select'
-    case 'secret': return 'secret'
-    case 'json': return 'json'
-    default: return 'string'
-  }
-}
-
-/**
- * Метаданные ключа: точный клиентский реестр, строка хоста (section/type/description),
- * пространство имён или честная догадка по значению.
- */
-export function settingMeta(key, value, entry) {
-  const known = REGISTRY.get(key)
-  // k5954: устаревший ключ показывается только для чтения с причиной, а не живым контролом.
-  const reason = entry?.deprecated === true ? (entry.description || deprecatedSettingReason(key)) : null
-  if (reason) {
-    const hint = String(reason).replace(/^Устарело:\s*/, '')
-    return { ...(known ?? { section: entry?.section ?? 'all', label: key }), kind: 'readonly', hint: 'Устарело: ' + hint }
-  }
-  if (known) return known
-  const pattern = KEY_PATTERNS.find((rule) => rule.pattern.test(key))
-  if (pattern) return pattern.spec
-  if (entry?.section || entry?.type) {
-    return {
-      section: SECTIONS.some((item) => item.id === entry.section) ? entry.section : 'all',
-      kind: kindOfType(entry.type, entry.editable),
-      label: String(key).replace(/^process\./, ''),
-      hint: entry.description || (entry.source && entry.source !== 'store' ? 'Настройка процесса: значение из ' + entry.source + '.' : undefined),
-    }
-  }
-  const section = SECTIONS.some((item) => item.id === key.split('.')[0]) ? key.split('.')[0] : 'all'
-  return { section, kind: inferKind(value), label: key, hint: 'Ключа нет в клиентском реестре: тип выведен из значения.', unknown: true }
-}
-
-/** Вид контрола по значению: реестр сервера может знать больше, чем копия клиента. */
-function inferKind(value) {
-  if (typeof value === 'boolean') return 'boolean'
-  if (typeof value === 'number') return 'number'
-  if (typeof value === 'string') return 'string'
-  if (value !== null && typeof value === 'object' && !Array.isArray(value) && typeof value.set === 'boolean') return 'secret'
-  return 'json'
-}
 
 /* ---------- дерево настроек -> плоские ключи ---------- */
 
@@ -315,11 +156,12 @@ function stableJson(value) {
   return JSON.stringify(value)
 }
 
-/** Черновик по умолчанию: JSON - текстом редактора, секрет - пустым вводом. */
+/** Черновик по умолчанию: JSON - текстом редактора, секрет - пустым вводом, «не задано» - старт контрола. */
 export function initialDraft(meta, entry) {
   if (meta.kind === 'secret') return ''
-  if (meta.kind === 'json') return JSON.stringify(entry.value, null, 2)
   if (meta.kind === 'readonly') return ''
+  if (entry.value === undefined) return defaultDraft(meta)
+  if (meta.kind === 'json') return JSON.stringify(entry.value, null, 2)
   return entry.value
 }
 
@@ -708,10 +550,11 @@ function NotConnected({ what }) {
   return <p className="field-hint hint-lock"><i className="i i-lock" aria-hidden="true" />не подключено: {what}</p>
 }
 
-function Switch({ checked, onChange, label, disabled }) {
+function Switch({ id, checked, onChange, label, disabled }) {
   return (
     <label className="switch">
       <input
+        id={id}
         type="checkbox"
         checked={checked === true}
         disabled={disabled}
@@ -826,32 +669,32 @@ const LIST_SPECS = Object.freeze({
     addLabel: 'Добавить модель',
     empty: { model: '', count: 1, maxWorkers: 1, supportsImages: false },
     columns: [
-      { key: 'model', label: 'Модель', type: 'text' },
-      { key: 'supportsImages', label: 'Картинки', type: 'switch' },
-      { key: 'count', label: 'Слотов', type: 'number', min: 0, max: 32 },
-      { key: 'maxWorkers', label: 'maxWorkers', type: 'number', min: 0, max: 64 },
+      { key: 'model', label: 'Модель', type: 'text', width: 'minmax(140px, 1fr)' },
+      { key: 'supportsImages', label: 'Картинки', type: 'switch', width: '72px' },
+      { key: 'count', label: 'Слотов', type: 'number', min: 0, max: 32, width: '72px' },
+      { key: 'maxWorkers', label: 'maxWorkers', type: 'number', min: 0, max: 64, width: '88px' },
     ],
   },
   'release.checks': {
     addLabel: 'Добавить проверку',
     empty: { name: '', command: '', required: true, timeoutMin: 5, when: 'pre-push' },
     columns: [
-      { key: 'required', label: 'Обяз.', type: 'switch' },
-      { key: 'name', label: 'Проверка', type: 'text' },
-      { key: 'command', label: 'Команда', type: 'text' },
-      { key: 'timeoutMin', label: 'Таймаут', type: 'number', min: 1, max: 120 },
-      { key: 'when', label: 'when', type: 'select', options: ['pre-push', 'post-merge'] },
+      { key: 'required', label: 'Обяз.', type: 'switch', width: '64px' },
+      { key: 'name', label: 'Проверка', type: 'text', width: 'minmax(110px, 0.9fr)' },
+      { key: 'command', label: 'Команда', type: 'text', width: 'minmax(150px, 1.4fr)' },
+      { key: 'timeoutMin', label: 'Таймаут', type: 'number', min: 1, max: 120, width: '80px' },
+      { key: 'when', label: 'when', type: 'select', options: ['pre-push', 'post-merge'], width: '110px' },
     ],
   },
   'flow.types': {
     addLabel: 'Добавить тип',
     empty: { name: '', color: '#93C5FD', preset: 'standard', testing: false, needsImages: false },
     columns: [
-      { key: 'name', label: 'Тип', type: 'text' },
-      { key: 'color', label: 'Цвет', type: 'color' },
-      { key: 'preset', label: 'Пресет', type: 'text' },
-      { key: 'testing', label: 'Testing', type: 'switch' },
-      { key: 'needsImages', label: 'Картинки', type: 'switch' },
+      { key: 'name', label: 'Тип', type: 'text', width: 'minmax(120px, 1fr)' },
+      { key: 'color', label: 'Цвет', type: 'color', width: '48px' },
+      { key: 'preset', label: 'Пресет', type: 'text', width: 'minmax(100px, 0.8fr)' },
+      { key: 'testing', label: 'Testing', type: 'switch', width: '64px' },
+      { key: 'needsImages', label: 'Картинки', type: 'switch', width: '72px' },
     ],
   },
 })
@@ -881,15 +724,16 @@ function ListCell({ column, value, label, onChange }) {
 function ListEditor({ keyName, spec, value, onChange }) {
   const rows = Array.isArray(value) ? value : []
   const patch = (index, column, next) => onChange(rows.map((row, i) => (i === index ? { ...row, [column]: next } : row)))
+  const grid = { gridTemplateColumns: spec.columns.map((column) => column.width ?? 'minmax(80px, 1fr)').join(' ') + ' 28px' }
   return (
     <div className="set-models">
-      <div className="set-model-row set-model-head">
+      <div className="set-model-row set-model-head" style={grid}>
         {spec.columns.map((column) => <span key={column.key}>{column.label}</span>)}
         <span />
       </div>
       {rows.length === 0 ? <p className="field-hint">Список пуст.</p> : null}
       {rows.map((row, index) => (
-        <div className="set-model-row" key={index} data-row={index}>
+        <div className="set-model-row" key={index} data-row={index} style={grid}>
           {spec.columns.map((column) => (
             <ListCell
               key={column.key}
@@ -916,65 +760,104 @@ function ListEditor({ keyName, spec, value, onChange }) {
 /** Подписи источников строки реестра: store - сама БД, остальное - файлы процесса. */
 const SOURCE_LABELS = Object.freeze({ store: 'store', 'process-config': 'process-config', pool: 'pool' })
 
-/** Одна строка реестра: подпись ключа, тип, описание, контрол и ошибка. */
+/** Значение read-only строки: короткое - тегом, длинное (JSON процесса) - кодом. */
+function ReadonlyControl({ entry }) {
+  const text = entry.value !== null && typeof entry.value === 'object' && !isSecretMark(entry.value)
+    ? JSON.stringify(entry.value, null, 2)
+    : formatSettingValue(entry.value)
+  return text.length > 80
+    ? <code className="setall-value">{text}</code>
+    : <span className="tag">{text}</span>
+}
+
+/** Пояснение под фолдом: почему строки ниже не редактируются. */
+function FoldHint({ tier }) {
+  if (tier === 'deprecated') {
+    return <p className="setall-fold-hint">Значение принимается и валидируется ради старых БД, но код его не читает: менять бессмысленно. Причина у каждой строки.</p>
+  }
+  if (tier === 'derived') {
+    return <p className="setall-fold-hint">Это производные значения (считаются из store, файлов процесса и констант) и служебные ключи. Менять их здесь нечем: источник указан в причине у каждой строки.</p>
+  }
+  return null
+}
+
+/** Одна строка реестра: уровень, ключ, описание, факты, контрол и действия. */
 function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsInstruction, instruction, onInstruction }) {
-  const { entry, meta, draft, dirty } = view
+  const { entry, meta, draft, dirty, edited } = view
   const id = 'set-' + entry.key.replace(/[^a-z0-9]+/gi, '-')
   const invalid = Boolean(error)
+  const tier = tierOf(entry.key, meta, entry)
+  const tierInfo = TIERS[tier]
+  const canEdit = tier === 'manual' || tier === 'panel'
+  const lock = readonlyReasonOf(entry.key, meta, entry)
+  const showLock = lock && tier !== 'deprecated' && tier !== 'alias'
+  const waitingToStart = canEdit && entry.missing === true && !edited
   let control
 
-  if (entry.missing) {
-    return (
-      <div className="setall-row" data-setting={entry.key}>
-        <div className="setall-row-head">
-          <span className="setall-key">{meta.label ?? entry.key}</span>
-          <span className="setall-kind">{kindLabel(meta.kind)}</span>
-        </div>
-        {meta.hint ? <p className="setall-desc">{meta.hint}</p> : null}
-        <div className="setall-control"><span className="tag">не задано</span></div>
+  if (!canEdit) {
+    control = <ReadonlyControl entry={entry} />
+  } else if (waitingToStart) {
+    control = (
+      <div className="setall-actions">
+        <button className="btn btn-secondary btn-sm" type="button" onClick={() => onChange(defaultDraft(meta))}>Задать</button>
+        <span className="setall-default">не задано · действует значение по умолчанию</span>
       </div>
     )
-  }
-
-  switch (meta.kind) {
-    case 'boolean':
-      control = <Switch checked={draft === true} label={meta.label} onChange={onChange} />
-      break
-    case 'number':
-      control = <NumberControl id={id} meta={{ ...meta, unit: meta.unit ?? unitOf(entry.key) }} draft={draft} invalid={invalid} onChange={onChange} />
-      break
-    case 'select':
-      control = (meta.options ?? []).length <= 3
-        ? <Seg label={meta.label} value={String(draft)} options={meta.options ?? []} labels={meta.labels} onChange={onChange} />
-        : <SelectControl id={id} meta={meta} draft={draft} invalid={invalid} onChange={onChange} />
-      break
-    case 'secret':
-      control = <SecretControl id={id} entry={entry} draft={draft} invalid={invalid} onChange={onChange} />
-      break
-    case 'readonly':
-      control = <span className="tag">{formatSettingValue(entry.value)}</span>
-      break
-    case 'json':
-      control = LIST_SPECS[entry.key] && Array.isArray(entry.value)
-        ? <ListEditor keyName={entry.key} spec={LIST_SPECS[entry.key]} value={draft} onChange={onChange} />
-        : <JsonControl id={id} meta={meta} draft={draft} invalid={invalid} onChange={onChange} />
-      break
-    default:
-      control = <TextControl id={id} draft={draft} invalid={invalid} onChange={onChange} />
+  } else {
+    switch (meta.kind) {
+      case 'boolean':
+        control = <Switch id={id} checked={draft === true} label={meta.label} onChange={onChange} />
+        break
+      case 'number':
+        control = <NumberControl id={id} meta={{ ...meta, unit: meta.unit ?? unitOf(entry.key) }} draft={draft} invalid={invalid} onChange={onChange} />
+        break
+      case 'select':
+        control = (meta.options ?? []).length <= 3
+          ? <Seg label={meta.label} value={String(draft)} options={meta.options ?? []} labels={meta.labels} onChange={onChange} />
+          : <SelectControl id={id} meta={meta} draft={draft} invalid={invalid} onChange={onChange} />
+        break
+      case 'secret':
+        control = <SecretControl id={id} entry={entry} draft={draft} invalid={invalid} onChange={onChange} />
+        break
+      case 'json':
+        control = LIST_SPECS[entry.key] && Array.isArray(entry.value)
+          ? <ListEditor keyName={entry.key} spec={LIST_SPECS[entry.key]} value={draft} onChange={onChange} />
+          : <JsonControl id={id} meta={meta} draft={draft} invalid={invalid} onChange={onChange} />
+        break
+      default:
+        control = <TextControl id={id} draft={draft} invalid={invalid} onChange={onChange} />
+    }
   }
 
   return (
-    <div className={'setall-row' + (error ? ' has-error' : '')} data-setting={entry.key}>
-      <div className="setall-row-head">
-        <label className="setall-key" id={id + '-label'} htmlFor={id}>{meta.label ?? entry.key}</label>
-        <span className="setall-kind">
-          {kindLabel(meta.kind)}{meta.unknown ? ' · вне реестра' : ''}
-          {entry.source && entry.source !== 'store' ? ' · ' + (SOURCE_LABELS[entry.source] ?? entry.source) : ''}
-        </span>
-      </div>
-      {meta.label && meta.label !== entry.key ? <p className="setall-desc set-mono">{entry.key}</p> : null}
+    <article className={'setall-row is-' + tier + (error ? ' has-error' : '')} data-setting={entry.key} data-tier={tier}>
+      <header className="setall-row-head">
+        <div className="setall-heading">
+          {canEdit
+            ? <label className="setall-key" id={id + '-label'} htmlFor={id}>{meta.label ?? entry.key}</label>
+            : <span className="setall-key">{meta.label ?? entry.key}</span>}
+          {meta.label && meta.label !== entry.key ? <code className="setall-code">{entry.key}</code> : null}
+        </div>
+        <div className="setall-badges">
+          <span className={'setall-badge is-' + tier}>{tierInfo.badge}</span>
+          <span className="setall-badge">{kindLabel(meta.kind)}{meta.unknown ? ' · вне реестра' : ''}</span>
+          {entry.source && entry.source !== 'store' ? <span className="setall-badge is-source">{SOURCE_LABELS[entry.source] ?? entry.source}</span> : null}
+        </div>
+      </header>
       {meta.hint ? <p className="setall-desc">{meta.hint}</p> : null}
+      <dl className="setall-facts">
+        <div className="setall-fact"><dt>Диапазон</dt><dd>{describeRange(meta)}</dd></div>
+        <div className="setall-fact"><dt>Что изменится</dt><dd>{describeEffect(entry.key, meta, entry)}</dd></div>
+        <div className="setall-fact"><dt>Кто читает</dt><dd className="set-mono">{describeConsumer(entry.key, entry)}</dd></div>
+      </dl>
+      {entry.effective ? (
+        <p className="setall-effective">
+          Сейчас действует: <code>{formatSettingValue(entry.effective.value)}</code>
+          <span> · {SOURCE_LABELS[entry.effective.source] ?? entry.effective.source}</span>
+        </p>
+      ) : null}
       <div className="setall-control">{control}</div>
+      {showLock ? <p className="setall-lock"><i className="i i-lock" aria-hidden="true" />{lock}</p> : null}
       {error ? <p className="setall-error" role="alert">{error}</p> : null}
       {needsInstruction ? (
         <div className="setall-actions">
@@ -997,24 +880,26 @@ function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsIns
           <button className="btn btn-ghost btn-sm" type="button" disabled={saving} onClick={onReset}>Сбросить</button>
         </div>
       ) : null}
-    </div>
+    </article>
   )
 }
 
 /* ---------- разделы: какие ключи в какой группе ---------- */
 
+/** Ручные группы по смыслу: только редактируемые ключи, производные идут в фолды. */
 const GROUPS = Object.freeze({
   models: [
-    { title: 'Пул воркеров', keys: ['pool.models', 'pool.branch', 'pool.slotSemantics'] },
-    { title: 'Лимиты', keys: ['review.wipLimit', 'agents.maxSessionMinutes', 'agents.maxContextTokens', 'agents.maxWorkersWarn', 'agents.stalePingMin', 'agents.stallMin', 'agent.reuse'] },
+    { title: 'Пул воркеров', keys: ['pool.models', 'pool.branch', 'pool.slotSemantics', 'pool.worktreePolicy', 'pool.midSessionChange', 'pool.ciReserve'] },
+    { title: 'Лимиты воркеров', keys: ['workers.processWipLimit', 'workers.reviewWipLimit', 'workers.reviewFirst', 'agents.maxSessionMinutes', 'agents.maxContextTokens', 'agents.maxWorkersWarn', 'agents.stalePingMin', 'agents.stallMin', 'agent.reuse'] },
+    { title: 'Политика ревью', keys: ['pool.reviewRequiredForUi', 'pool.uiCardsOnlyForImageModels', 'pool.reviewMinPriority', 'pool.reviewMinLines', 'pool.deliverySince', 'pool.reviewSince'] },
+    { title: 'Согласование пула', keys: ['pool.approvedBy', 'pool.date'] },
   ],
   access: [
-    { title: 'Секреты', keys: ['git.token', 'secretKeySource'] },
-    { title: 'Data-интерфейс', keys: ['access.dataAuth', 'access.tokenHash'] },
+    { title: 'Секреты', keys: ['git.token'] },
+    { title: 'Data-интерфейс', keys: ['access.dataAuth'] },
   ],
   board: [
-    { title: 'Поведение доски', keys: ['board.mode', 'board.intakeOpen', 'board.stop', 'board.doneLimit', 'board.archiveAfterDays'] },
-    { title: 'Вид', keys: ['board.theme', 'board.density'] },
+    { title: 'Поведение доски', keys: ['board.mode', 'board.intakeOpen', 'board.stop'] },
   ],
   flow: [
     { title: 'Флоу', keys: ['flow.manualMode', 'flow.presets'] },
@@ -1023,22 +908,24 @@ const GROUPS = Object.freeze({
   release: [
     { title: 'Ветки', keys: ['release.sourceBranch', 'release.branchPattern', 'release.targetBranch'] },
     { title: 'Проверки', keys: ['release.checks', 'release.ciTimeoutMin', 'integrate.preCheck'] },
-    { title: 'Пуш и мерж', keys: ['release.pushBy', 'release.gitProvider', 'release.autoPush', 'release.autoMergePr', 'release.blockRemindMin'] },
+    { title: 'Пуш и мерж', keys: ['release.pushBy', 'release.gitProvider', 'release.autoMergePr', 'release.blockRemindMin'] },
+    { title: 'Ворота и запреты', keys: ['gates.forbidBypass', 'gates.unpushedMainMinutes'] },
   ],
   automation: [
-    { title: 'Что делает оркестратор', keys: ['automation.autoRetry', 'automation.failoverModels', 'automation.sandboxWrite', 'automation.agentCannotChangeSettings', 'automation.leadCanChangeSettings', 'automation.errorBudgetWindowCards', 'automation.errorBudgetMaxRedPct'] },
-    { title: 'Тик и ожидания', keys: ['tick.intervalSec', 'suspended.remindMin', 'prev.waitRemindMin', 'orchestration.singleOrchestrator'] },
-    { title: 'Срезы и брифы', keys: ['stages.required', 'slice.maxFiles', 'retry.backoff', 'brief.injectLimit', 'worktree.syncBeforeCommit', 'agentCannotChangeSettings'] },
-  ],
-  notifications: [
-    { title: 'Каналы', keys: ['notifications.events', 'notifications.sound', 'notifications.volume'] },
+    { title: 'Права и безопасность', keys: ['automation.agentCannotChangeSettings', 'automation.leadCanChangeSettings'] },
+    { title: 'Оркестратор', keys: ['automation.failoverModels', 'automation.errorBudgetWindowCards', 'automation.errorBudgetMaxRedPct'] },
+    { title: 'Тик и ожидания', keys: ['tick.intervalSec', 'suspended.remindMin'] },
+    { title: 'Lite-поток', keys: ['liteWork.enabled', 'liteWork.nonUiOnly', 'liteWork.maxFiles', 'liteWork.maxLines'] },
+    { title: 'Бриф и инжект', keys: ['brief.injectKb', 'brief.injectBlocks', 'retry.backoff'] },
+    { title: 'Согласования владельца', keys: ['ownerApprovals.enabled', 'ownerApprovals.by', 'ownerApprovals.since', 'ownerApprovals.quote', 'ownerApprovals.maxAgeHours'] },
   ],
   experiments: [
-    { title: 'Параметры', keys: ['experiments.maxConcurrent', 'experiments.nStopCards', 'experiments.nStopEvents', 'experiments.killCriterion', 'experiments.calibrationWindow', 'experiments.painWeights'] },
+    { title: 'Параметры', keys: ['experiments.nStopCards', 'experiments.nStopEvents', 'experiments.calibrationWindow', 'experiments.painWeights'] },
+    { title: 'Жизненный цикл улучшений', keys: ['improvements.injectLimit', 'improvements.openWindowHours', 'improvements.effectWindowDays', 'improvements.minSamples'] },
   ],
   data: [
-    { title: 'Хранилище', keys: ['storage.maxDbBytes', 'storage.backupKeep', 'storage.eventsDays', 'storage.measurementDays', 'storage.retentionDays', 'storage.pruneToMb'] },
-    { title: 'Миграция доски в store', keys: ['migration.complete', 'migration.at', 'migration.counts'] },
+    { title: 'Хранилище', keys: ['storage.backupKeep', 'storage.retentionDays'] },
+    { title: 'Журналы процесса', keys: ['journals.metrics', 'journals.retro', 'journals.cycle', 'journals.raw', 'journals.archive'] },
   ],
 })
 
@@ -1053,13 +940,11 @@ export function groupsOf(sectionId, entries) {
   const rest = entries
     .filter((entry) => !used.has(entry.key) && settingMeta(entry.key, entry.value, entry).section === sectionId)
     .sort((left, right) => left.key.localeCompare(right.key))
-  if (rest.length) groups.push({ title: 'Прочее', entries: rest })
+  if (rest.length) groups.push({ title: rest.length === entries.length ? 'Настройки раздела' : 'Прочее', entries: rest })
   return groups
 }
 
 /* ---------- панель раздела ---------- */
-
-
 
 /** Поиск по ключу, подписи и описанию: строка реестра «Все настройки». */
 export function matchesSettingQuery(entry, query) {
@@ -1071,8 +956,6 @@ export function matchesSettingQuery(entry, query) {
     .toLowerCase()
     .includes(q)
 }
-
-
 
 /** Строки одного раздела: группа за группой, каждая - карточкой реестра. */
 function SettingRows({ entries, model }) {
@@ -1096,13 +979,68 @@ function SettingRows({ entries, model }) {
   )
 }
 
+/** Сводка уровней раздела: сколько ручных, справочных и устаревших. */
+function TierSummary({ manual, derived, deprecated }) {
+  return (
+    <div className="set-tier-summary" aria-label="Состав раздела">
+      <span className="set-tier-chip is-manual"><b>{manual}</b> ручных</span>
+      <span className="set-tier-chip"><b>{derived}</b> только просмотр</span>
+      <span className="set-tier-chip is-muted"><b>{deprecated}</b> устарело</span>
+    </div>
+  )
+}
+
+/** Свёрнутый фолд справочных или устаревших строк: причина у каждой строки. */
+function SettingFold({ tier, entries, model }) {
+  const [open, setOpen] = useState(tier === 'derived')
+  const groups = useMemo(() => {
+    const map = new Map()
+    for (const entry of entries) {
+      const id = derivedGroupOf(entry)
+      if (!map.has(id)) map.set(id, [])
+      map.get(id).push(entry)
+    }
+    return [...map.entries()].map(([id, list]) => ({ id, title: derivedGroupTitle(id), entries: list }))
+  }, [entries])
+  if (!entries.length) return null
+  const info = TIERS[tier]
+  return (
+    <section className={'setall-fold is-' + tier + (open ? ' is-open' : '')}>
+      <button className="setall-fold-summary" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <span className="setall-fold-title">{info.title}</span>
+        <span className="count-chip">{entries.length}</span>
+        <span className="setall-fold-note">{info.note}</span>
+        <i className="i i-chev-down setall-fold-chev" aria-hidden="true" />
+      </button>
+      {open ? (
+        <div className="setall-fold-body">
+          <FoldHint tier={tier} />
+          {groups.map((group) => (
+            <section className="setall-subgroup" key={group.id} aria-label={group.title}>
+              <h4 className="setall-subgroup-title">{group.title}<span className="count-chip">{group.entries.length}</span></h4>
+              <SettingRows entries={group.entries} model={model} />
+            </section>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
 function Pane({ section, model, extra }) {
-  const groups = groupsOf(section.id, model.entries)
+  const parts = useMemo(() => partitionEntries(model.entries), [model.entries])
+  const sectionOf = (entry) => (settingMeta(entry.key, entry.value, entry).section ?? 'all') === section.id
+  const manual = [...parts.manual, ...parts.panel].filter(sectionOf)
+  const extraKeys = section.id === 'board' ? new Set(['board.columns']) : null
+  const derived = [...parts.alias, ...parts.derived].filter(sectionOf).filter((entry) => !extraKeys?.has(entry.key))
+  const deprecated = parts.deprecated.filter(sectionOf)
+  const groups = groupsOf(section.id, manual)
   return (
     <section className="set-pane" data-pane={section.id} aria-label={section.title}>
       <div className="set-head">
         <h2>{section.title}</h2>
         <p>{section.description}</p>
+        <TierSummary manual={manual.length} derived={derived.length} deprecated={deprecated.length} />
       </div>
       {groups.map((group) => (
         <div className="set-group" key={group.title}>
@@ -1113,8 +1051,10 @@ function Pane({ section, model, extra }) {
           <SettingRows entries={group.entries} model={model} />
         </div>
       ))}
-      {groups.length === 0 ? <p className="setall-empty">В этом разделе нет настроек: реестр не отдал ни одного ключа.</p> : null}
+      {manual.length === 0 ? <p className="setall-empty">Ручных настроек в разделе нет: ниже только просмотр.</p> : null}
       {extra}
+      <SettingFold tier="derived" entries={derived} model={model} />
+      <SettingFold tier="deprecated" entries={deprecated} model={model} />
     </section>
   )
 }
@@ -1124,7 +1064,7 @@ function ModelsExtra({ model }) {
   const view = model.views.get('pool.models')
   const rows = Array.isArray(view?.draft) ? view.draft : []
   const slots = rows.reduce((sum, row) => sum + (Number(row?.count) || 0), 0)
-  const processWip = model.views.get('process.processWipLimit')?.entry.value
+  const processWip = model.views.get('workers.processWipLimit')?.entry.value
   const wip = typeof processWip === 'number' ? processWip : slots
   return (
     <>
@@ -1179,30 +1119,6 @@ function BoardExtra({ model }) {
             <input className="input" type="number" value={column.wipLimit ?? 0} readOnly aria-label={'WIP-лимит колонки ' + column.id} />
           </div>
         ))}
-    </div>
-  )
-}
-
-/** Флоу: карточки пресетов из значения flow.presets (редактируются JSON-полем выше). */
-function FlowExtra({ model }) {
-  const view = model.views.get('flow.presets')
-  const presets = Array.isArray(view?.draft) ? view.draft : []
-  if (presets.length === 0) return null
-  return (
-    <div className="flow-presets">
-      {presets.map((preset, index) => (
-        <article className="flow-preset" key={String(preset?.name ?? index)}>
-          <div className="flow-preset-head">
-            <span className="flow-preset-title">{String(preset?.name ?? 'пресет ' + (index + 1))}</span>
-            <span className="tag">read-only</span>
-          </div>
-          <div className="flow-stages">
-            <div className="flow-stage">
-              <span className="flow-stage-meta">этапов: {Array.isArray(preset?.stages) ? preset.stages.length : 0}</span>
-            </div>
-          </div>
-        </article>
-      ))}
     </div>
   )
 }
@@ -1299,7 +1215,6 @@ function extraOf(sectionId, model, transport) {
     case 'models': return <ModelsExtra model={model} />
     case 'access': return <SettingsAccess />
     case 'board': return <BoardExtra model={model} />
-    case 'flow': return <FlowExtra model={model} />
     case 'experiments': return <ExperimentsExtra transport={transport} />
     case 'data': return <DataExtra />
     default: return null
@@ -1308,16 +1223,58 @@ function extraOf(sectionId, model, transport) {
 
 /* ---------- «Все настройки»: реестр одним списком ---------- */
 
+const ALL_FILTERS = Object.freeze([
+  Object.freeze({ id: 'all', label: 'Все' }),
+  Object.freeze({ id: 'manual', label: 'Ручные' }),
+  Object.freeze({ id: 'derived', label: 'Справочные' }),
+  Object.freeze({ id: 'deprecated', label: 'Устаревшие' }),
+])
+
+/** Фильтр «Все настройки»: уровень строки под выбранную вкладку. */
+function matchesTierFilter(tier, filter) {
+  if (filter === 'all') return true
+  if (filter === 'manual') return tier === 'manual' || tier === 'panel'
+  if (filter === 'derived') return tier === 'derived' || tier === 'alias'
+  return tier === 'deprecated'
+}
+
+/**
+ * «Все настройки»: ручные сверху, справочные и устаревшие ниже; поиск и фильтр по
+ * уровню. Внутри группы строки тоже отсортированы уровнем - ручная не теряется
+ * среди производных.
+ */
 function AllRegistry({ model, compact = false }) {
   const [query, setQuery] = useState('')
-  const visible = useMemo(() => model.entries.filter((entry) => matchesSettingQuery(entry, query)), [model.entries, query])
-  const groups = useMemo(() => groupSettings(visible), [visible])
+  const [filter, setFilter] = useState('all')
+  const parts = useMemo(() => partitionEntries(model.entries), [model.entries])
+  const tierByKey = useMemo(() => {
+    const map = new Map()
+    for (const tier of TIER_ORDER) for (const entry of parts[tier]) map.set(entry.key, tier)
+    return map
+  }, [parts])
+  const counts = {
+    all: tierByKey.size,
+    manual: parts.manual.length + parts.panel.length,
+    derived: parts.alias.length + parts.derived.length,
+    deprecated: parts.deprecated.length,
+  }
+  const visible = useMemo(() => model.entries
+    .filter((entry) => tierByKey.has(entry.key))
+    .filter((entry) => matchesSettingQuery(entry, query))
+    .filter((entry) => matchesTierFilter(tierByKey.get(entry.key), filter))
+    .sort((left, right) => TIER_ORDER.indexOf(tierByKey.get(left.key)) - TIER_ORDER.indexOf(tierByKey.get(right.key))
+      || left.key.localeCompare(right.key)), [filter, model.entries, query, tierByKey])
+  const groups = useMemo(() => groupSettings(visible)
+    .sort((left, right) => {
+      const best = (group) => Math.min(...group.entries.map((entry) => TIER_ORDER.indexOf(tierByKey.get(entry.key))))
+      return best(left) - best(right) || left.prefix.localeCompare(right.prefix)
+    }), [tierByKey, visible])
 
   return (
     <div className={'setall' + (compact ? ' setall-compact' : '')} aria-label="Все настройки">
       <div className="setall-head">
         <h2>Все настройки</h2>
-        <p>Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом.</p>
+        <p>Полный реестр: ручные сверху, справочные и устаревшие ниже. Секреты показываются флагом.</p>
       </div>
       <div className="setall-toolbar">
         <input
@@ -1329,8 +1286,22 @@ function AllRegistry({ model, compact = false }) {
           onChange={(event) => setQuery(event.target.value)}
         />
         <span className="setall-count" role="status">
-          {model.entries.length ? visible.length + ' из ' + model.entries.length : '…'}
+          {counts.all ? visible.length + ' из ' + counts.all : '…'}
         </span>
+      </div>
+      <div className="setall-filters" role="group" aria-label="Фильтр по уровню настройки">
+        {ALL_FILTERS.map((item) => (
+          <button
+            key={item.id}
+            className={'setall-filter' + (filter === item.id ? ' is-active' : '')}
+            type="button"
+            aria-pressed={filter === item.id}
+            onClick={() => setFilter(item.id)}
+          >
+            {item.label}
+            <span className="count-chip">{counts[item.id]}</span>
+          </button>
+        ))}
       </div>
       <NotConnected what="health-check реестра и перенос настроек файлом: у панели нет этих роутов" />
       {groups.length === 0 ? (
