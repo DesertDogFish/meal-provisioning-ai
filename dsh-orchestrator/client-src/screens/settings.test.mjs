@@ -43,12 +43,13 @@ const {
 } = await import('./settings.jsx')
 const descriptor = (await import('./settings.jsx')).default
 
-/** Реестр с четырьмя типами: число, выбор, секрет и дробное число. */
+/** Реестр с разными уровнями: ручные, панельный, секрет и deprecated. */
 const TREE = {
   agents: { maxSessionMinutes: 45 },
-  board: { theme: 'system', doneLimit: 20 },
+  board: { mode: 'kanban', intakeOpen: true, theme: 'system', doneLimit: 20 },
   git: { token: { set: true } },
   notifications: { volume: 0.5 },
+  workers: { reviewWipLimit: 3 },
 }
 
 /** Ответ /soul: текст роли, вставка и две версии без текста снапшотов. */
@@ -163,13 +164,14 @@ test('путь -> раздел: подмаршруты, хвосты и неиз
 test('дерево настроек: известный ключ - лист, секрет - флаг, группа раскрывается', () => {
   const entries = parseSettings({ settings: TREE })
   assert.deepEqual(entries.map((entry) => entry.key), [
-    'agents.maxSessionMinutes', 'board.doneLimit', 'board.theme', 'git.token', 'notifications.volume',
+    'agents.maxSessionMinutes', 'board.doneLimit', 'board.intakeOpen', 'board.mode', 'board.theme',
+    'git.token', 'notifications.volume', 'workers.reviewWipLimit',
   ])
   const secret = entries.find((entry) => entry.key === 'git.token')
   assert.deepEqual(secret.value, { set: true })
   assert.equal(secret.secret, true)
   assert.equal(formatSettingValue(secret.value), 'задан')
-  assert.equal(groupSettings(entries).length, 4)
+  assert.equal(groupSettings(entries).length, 5)
 
   assert.throws(() => parseSettings(null), /не объект/)
   assert.throws(() => parseSettings({}), /нет дерева settings/)
@@ -178,18 +180,18 @@ test('дерево настроек: известный ключ - лист, с�
 
 test('группы реестра по префиксу ключа', () => {
   const groups = groupSettings(parseSettings({ settings: TREE }))
-  assert.deepEqual(groups.map((group) => group.prefix), ['agents', 'board', 'git', 'notifications'])
-  assert.deepEqual(groups[1].entries.map((entry) => entry.key), ['board.doneLimit', 'board.theme'])
+  assert.deepEqual(groups.map((group) => group.prefix), ['agents', 'board', 'git', 'notifications', 'workers'])
+  assert.deepEqual(groups[1].entries.map((entry) => entry.key), ['board.doneLimit', 'board.intakeOpen', 'board.mode', 'board.theme'])
 })
 
 test('валидация по реестру: границы числа, выбор, JSON и секрет', () => {
-  const limit = settingMeta('board.doneLimit', 20)
-  assert.equal(validateDraft(limit, '20'), null)
+  const limit = settingMeta('agents.maxSessionMinutes', 45)
+  assert.equal(validateDraft(limit, '45'), null)
   assert.equal(validateDraft(limit, ''), 'Введи число')
-  assert.equal(validateDraft(limit, '1001'), 'Не больше 1000')
-  const theme = settingMeta('board.theme', 'system')
-  assert.equal(validateDraft(theme, 'dark'), null)
-  assert.equal(validateDraft(theme, 'neon'), 'Выбери значение из списка')
+  assert.equal(validateDraft(limit, '1441'), 'Не больше 1440')
+  const mode = settingMeta('board.mode', 'kanban')
+  assert.equal(validateDraft(mode, 'release'), null)
+  assert.equal(validateDraft(mode, 'neon'), 'Выбери значение из списка')
   const models = settingMeta('pool.models', [])
   assert.equal(validateDraft(models, '[]'), null)
   assert.equal(validateDraft(models, '{}'), 'Ожидается JSON-массив')
@@ -199,7 +201,7 @@ test('валидация по реестру: границы числа, выб�
 
 test('поиск по реестру: ключ, подпись и описание', () => {
   const entries = parseSettings({ settings: TREE })
-  assert.equal(entries.filter((entry) => matchesSettingQuery(entry, 'board')).length, 2)
+  assert.equal(entries.filter((entry) => matchesSettingQuery(entry, 'board')).length, 4)
   assert.equal(entries.filter((entry) => matchesSettingQuery(entry, 'лимит Done')).length, 1)
   assert.equal(entries.filter((entry) => matchesSettingQuery(entry, '')).length, entries.length)
 })
@@ -215,23 +217,25 @@ test('экран: раздел доски из GET /settings, навигация
   const nav = [...hostElement.querySelectorAll('.set-nav-item')].map((node) => node.textContent)
   assert.equal(nav.length, SECTIONS.length)
   assert.ok(nav.includes('Модели и лимиты'))
-  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '20')
-  const theme = [...hostElement.querySelectorAll('.setall-row[data-setting="board.theme"] .seg button')]
-  assert.deepEqual(theme.map((node) => node.textContent), ['Системная', 'Светлая', 'Тёмная'])
-  assert.equal(theme[0].getAttribute('aria-pressed'), 'true')
+  assert.equal(hostElement.querySelector('#set-board-intakeOpen').checked, true)
+  const mode = [...hostElement.querySelectorAll('.setall-row[data-setting="board.mode"] .seg button')]
+  assert.deepEqual(mode.map((node) => node.textContent), ['Канбан', 'Релизы'])
+  assert.equal(mode[0].getAttribute('aria-pressed'), 'true')
+  assert.equal(hostElement.querySelector('.setall-row[data-setting="board.doneLimit"] input'), null)
+  assert.ok(hostElement.querySelector('.setall-fold.is-deprecated')?.textContent.includes('Устаревшее'))
 })
 
 test('сохранение: изменённый ключ уходит одним settings/change, тост и перезагрузка', async () => {
   const { transport, calls } = fakeTransport()
   const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
 
-  await setValue(hostElement.querySelector('#set-board-doneLimit'), '21')
+  await click([...hostElement.querySelectorAll('.setall-row[data-setting="board.mode"] .seg button')][1])
   const save = hostElement.querySelector('.settings-foot .btn-primary')
   assert.equal(save.disabled, false)
   await click(save)
   await flush()
 
-  assert.deepEqual(calls, [{ name: 'settingsChange', args: { key: 'board.doneLimit', value: 21 } }])
+  assert.deepEqual(calls, [{ name: 'settingsChange', args: { key: 'board.mode', value: 'release' } }])
   assert.ok(hostElement.querySelector('.set-toast.is-success'))
   assert.ok(hostElement.textContent.includes('Сохранено настроек: 1'))
 })
@@ -240,14 +244,14 @@ test('сохранение: два изменённых ключа - по выз
   const { transport, calls } = fakeTransport()
   const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/all' }))
 
-  await setValue(hostElement.querySelector('#set-board-doneLimit'), '25')
-  await setValue(hostElement.querySelector('#set-notifications-volume'), '0.8')
+  await setValue(hostElement.querySelector('#set-agents-maxSessionMinutes'), '60')
+  await setValue(hostElement.querySelector('#set-workers-reviewWipLimit'), '4')
   await click(hostElement.querySelector('.settings-foot .btn-primary'))
   await flush()
 
   assert.deepEqual(calls.map((call) => call.args), [
-    { key: 'board.doneLimit', value: 25 },
-    { key: 'notifications.volume', value: 0.8 },
+    { key: 'agents.maxSessionMinutes', value: 60 },
+    { key: 'workers.reviewWipLimit', value: 4 },
   ])
 })
 
@@ -255,15 +259,15 @@ test('сохранение: отказ роута показывается у п
   const { transport } = fakeTransport({ failChange: notConnected('settingsChange') })
   const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
 
-  await setValue(hostElement.querySelector('#set-board-doneLimit'), '30')
+  await click([...hostElement.querySelectorAll('.setall-row[data-setting="board.mode"] .seg button')][1])
   await click(hostElement.querySelector('.settings-foot .btn-primary'))
   await flush()
 
-  const row = hostElement.querySelector('.setall-row[data-setting="board.doneLimit"]')
+  const row = hostElement.querySelector('.setall-row[data-setting="board.mode"]')
   assert.ok(row.classList.contains('has-error'))
   assert.ok(row.querySelector('.setall-error').textContent.includes('не подключён'))
   assert.ok(hostElement.querySelector('.set-toast.is-error'))
-  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '30')
+  assert.equal(row.querySelector('.seg button[aria-pressed="true"]').textContent, 'Релизы')
 })
 
 test('ошибка загрузки: панель S10 с причиной и повтором', async () => {
@@ -291,7 +295,7 @@ test('доступ: секрет показывается флагом, знач
 test('несохранённое: уход из раздела спрашивает, «Остаться» оставляет, «Уйти» переключает', async () => {
   const { transport } = fakeTransport()
   const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
-  await setValue(hostElement.querySelector('#set-board-doneLimit'), '22')
+  await click([...hostElement.querySelectorAll('.setall-row[data-setting="board.mode"] .seg button')][1])
 
   await click(hostElement.querySelector('[data-nav="data"]'))
   assert.ok(hostElement.querySelector('.set-confirm'))
@@ -299,22 +303,22 @@ test('несохранённое: уход из раздела спрашива�
 
   await click([...hostElement.querySelectorAll('.set-confirm button')].find((button) => button.textContent === 'Остаться'))
   assert.equal(hostElement.querySelector('.set-confirm'), null)
-  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '22')
+  assert.equal(hostElement.querySelector('.setall-row[data-setting="board.mode"] .seg button[aria-pressed="true"]').textContent, 'Релизы')
 
   await click(hostElement.querySelector('[data-nav="data"]'))
   await click([...hostElement.querySelectorAll('.set-confirm button')].find((button) => button.textContent === 'Уйти'))
   assert.ok(hostElement.querySelector('.set-pane[data-pane="data"]'))
-  assert.equal(hostElement.querySelector('#set-board-doneLimit'), null)
+  assert.equal(hostElement.querySelector('.setall-row[data-setting="board.mode"]'), null)
 })
 
 test('все настройки и боковая секция: поиск по реестру', async () => {
   const { transport } = fakeTransport()
   const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/sidebar' }))
   assert.ok(hostElement.querySelector('.setall'))
-  assert.equal(hostElement.querySelectorAll('.setall-group').length, 4)
+  assert.equal(hostElement.querySelectorAll('.setall-group').length, 5)
   await setValue(hostElement.querySelector('.setall-search'), 'board')
   assert.equal(hostElement.querySelectorAll('.setall-group').length, 1)
-  assert.ok(hostElement.textContent.includes('2 из 5'))
+  assert.ok(hostElement.textContent.includes('4 из 8'))
 })
 
 test('Соул: текст роли из GET /soul, сохранение уходит soul_set', async () => {
@@ -410,8 +414,8 @@ test('все вкладки S6: хотя бы одна строка или яв�
   for (const section of SECTIONS.filter((item) => item.id !== 'soul')) {
     const { transport } = fakeTransport({ tree: {}, registry: [] })
     const hostElement = await mount(React.createElement(SettingsApp, { transport, route: pathOfSection(section.id) }))
-    assert.ok(hostElement.querySelectorAll('.setall-row').length > 0, 'пустая вкладка ' + section.id)
-    assert.ok(hostElement.textContent.includes('не задано'), 'нет явного «не задано» на вкладке ' + section.id)
+    assert.ok(hostElement.querySelectorAll('.setall-row').length > 0 || hostElement.querySelector('.setall-fold'), 'пустая вкладка ' + section.id)
+    assert.ok(hostElement.textContent.includes('не задано') || hostElement.querySelector('.setall-fold'), 'нет ни «не задано», ни фолда на вкладке ' + section.id)
     await act(async () => { root.unmount() })
     host.remove()
     root = null
@@ -442,7 +446,7 @@ test('доска: колонки приходят строкой реестра 
 })
 
 test('сохранение: значение меняется в источнике и возвращается после перезагрузки', async () => {
-  const tree = { board: { doneLimit: 20 } }
+  const tree = { agents: { maxSessionMinutes: 45 } }
   const transport = {
     settings: async () => ({ settings: structuredClone(tree) }),
     call: async (name, args) => {
@@ -452,33 +456,137 @@ test('сохранение: значение меняется в источни�
       return { ok: true, changed: true }
     },
   }
-  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
-  await setValue(hostElement.querySelector('#set-board-doneLimit'), '21')
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/models' }))
+  await setValue(hostElement.querySelector('#set-agents-maxSessionMinutes'), '60')
   await click(hostElement.querySelector('.settings-foot .btn-primary'))
   await flush()
-  assert.equal(tree.board.doneLimit, 21)
-  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '21')
+  assert.equal(tree.agents.maxSessionMinutes, 60)
+  assert.equal(hostElement.querySelector('#set-agents-maxSessionMinutes').value, '60')
 })
 
 test('сохранение: NEEDS_OWNER_INSTRUCTION открывает поле команды и повтор уходит с ней', async () => {
   const calls = []
   const transport = {
-    settings: async () => ({ settings: { board: { doneLimit: 20 } } }),
+    settings: async () => ({ settings: { agents: { maxSessionMinutes: 45 } } }),
     call: async (name, args) => {
       calls.push({ name, args })
       if (!args.ownerInstruction) throw new ToolError('NEEDS_OWNER_INSTRUCTION', 'нужна команда владельца')
       return { ok: true }
     },
   }
-  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
-  await setValue(hostElement.querySelector('#set-board-doneLimit'), '21')
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/models' }))
+  await setValue(hostElement.querySelector('#set-agents-maxSessionMinutes'), '60')
   await click(hostElement.querySelector('.settings-foot .btn-primary'))
   await flush()
-  const input = hostElement.querySelector('input[aria-label="Команда владельца для board.doneLimit"]')
+  const input = hostElement.querySelector('input[aria-label="Команда владельца для agents.maxSessionMinutes"]')
   assert.ok(input)
   await setValue(input, 'подними лимит Done')
   await click([...hostElement.querySelectorAll('button')].find((button) => button.textContent.includes('Повторить с командой')))
   await flush()
-  assert.deepEqual(calls.at(-1).args, { key: 'board.doneLimit', value: 21, ownerInstruction: 'подними лимит Done' })
+  assert.deepEqual(calls.at(-1).args, { key: 'agents.maxSessionMinutes', value: 60, ownerInstruction: 'подними лимит Done' })
 })
 
+
+/* ---------- k5955: уровни, описания, фолды и состояния ---------- */
+
+test('k5955: ручные строки раньше производных, у строки - диапазон, эффект и потребитель', async () => {
+  const registry = [
+    { source: 'store', key: 'process.pool.size', value: 4, type: 'number', section: 'models', editable: false, description: 'сумма maxWorkers по моделям' },
+    { source: 'store', key: 'workers.reviewWipLimit', value: 3, type: 'number', section: 'models', editable: true },
+  ]
+  const { transport } = fakeTransport({ tree: { workers: { reviewWipLimit: 3 } }, registry })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/models' }))
+
+  const rows = [...hostElement.querySelectorAll('.set-pane[data-pane="models"] .setall-row')]
+  const manual = rows.findIndex((row) => row.dataset.setting === 'workers.reviewWipLimit')
+  const derived = rows.findIndex((row) => row.dataset.setting === 'process.pool.size')
+  assert.ok(manual >= 0 && derived >= 0 && manual < derived, 'ручная строка должна идти раньше производной')
+  const row = rows[manual]
+  assert.equal(row.dataset.tier, 'manual')
+  for (const fact of ['Диапазон', 'Что изменится', 'Кто читает']) assert.ok(row.textContent.includes(fact), 'нет факта ' + fact)
+  assert.ok(row.textContent.includes('от 0 до 64'))
+  assert.ok(row.textContent.includes('lib/guard'))
+  const processRow = rows[derived]
+  assert.equal(processRow.dataset.tier, 'derived')
+  assert.equal(processRow.querySelector('input, select, textarea'), null)
+  assert.ok(processRow.textContent.includes('Производное значение процесса'))
+})
+
+test('k5955: board.mode - панельный ручной тумблер с описанием, а не устаревший', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  const row = hostElement.querySelector('.setall-row[data-setting="board.mode"]')
+  assert.equal(row.dataset.tier, 'panel')
+  assert.ok(row.textContent.includes('панель'))
+  assert.ok(row.textContent.includes('Отображение доски'))
+  assert.ok(row.textContent.includes('только отображение панели'))
+  assert.ok(row.querySelector('.seg'))
+  assert.equal(hostElement.querySelector('.setall-fold.is-deprecated')?.textContent.includes('board.mode'), false)
+})
+
+test('k5955: устаревшие строки - в свёрнутом фолде, без контрола и с причиной', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  const fold = hostElement.querySelector('.setall-fold.is-deprecated')
+  assert.ok(fold)
+  assert.equal(fold.querySelector('.setall-fold-summary').getAttribute('aria-expanded'), 'false')
+  assert.equal(fold.querySelector('.setall-row'), null)
+  await click(fold.querySelector('.setall-fold-summary'))
+  assert.equal(fold.querySelector('.setall-fold-summary').getAttribute('aria-expanded'), 'true')
+  const row = fold.querySelector('.setall-row[data-setting="board.theme"]')
+  assert.equal(row.dataset.tier, 'deprecated')
+  assert.equal(row.querySelector('input, select, textarea'), null)
+  assert.ok(row.textContent.includes('Устарело'))
+})
+
+test('k5955: алиас помечен каноном и не даёт второй контрол', async () => {
+  const registry = [{ source: 'store', key: 'review.wipLimit', value: 2, type: 'number', section: 'models', editable: true }]
+  const { transport } = fakeTransport({ tree: {}, registry })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/models' }))
+  const row = hostElement.querySelector('.setall-row[data-setting="review.wipLimit"]')
+  assert.equal(row.dataset.tier, 'alias')
+  assert.equal(row.querySelector('input'), null)
+  assert.ok(row.textContent.includes('канон workers.reviewWipLimit'))
+})
+
+test('k5955: незаданная ручная настройка задаётся из строки «Задать» и сохраняется', async () => {
+  const { transport, calls } = fakeTransport({ tree: {}, registry: [] })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/models' }))
+  const row = () => hostElement.querySelector('.setall-row[data-setting="workers.reviewFirst"]')
+  assert.ok(row().textContent.includes('не задано'))
+  await click([...row().querySelectorAll('button')].find((button) => button.textContent === 'Задать'))
+  const input = hostElement.querySelector('#set-workers-reviewFirst')
+  assert.ok(input)
+  await click(input)
+  await click([...row().querySelectorAll('.setall-actions button')].find((button) => button.textContent === 'Сохранить'))
+  await flush()
+  assert.deepEqual(calls, [{ name: 'settingsChange', args: { key: 'workers.reviewFirst', value: true } }])
+})
+
+test('k5955: пустой реестр - пустое состояние, а не пустой экран', async () => {
+  const { transport } = fakeTransport({ tree: {} })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  assert.ok(hostElement.textContent.includes('Настроек нет'))
+})
+
+test('k5955: загрузка - скелет, пока транспорт не ответил', async () => {
+  const transport = { settings: () => new Promise(() => {}), call: async () => ({}) }
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  assert.ok(hostElement.querySelector('.orch-states'))
+  assert.equal(hostElement.querySelector('.set-pane'), null)
+})
+
+test('k5955: фильтр «Все настройки» по уровню строки', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/all' }))
+  const filter = (label) => [...hostElement.querySelectorAll('.setall-filter')].find((button) => button.textContent.startsWith(label))
+  assert.ok(filter('Все'))
+  await click(filter('Устаревшие'))
+  const deprecated = [...hostElement.querySelectorAll('.setall-row')]
+  assert.equal(deprecated.length, 3)
+  assert.ok(deprecated.every((row) => row.dataset.tier === 'deprecated'))
+  await click(filter('Ручные'))
+  const manual = [...hostElement.querySelectorAll('.setall-row')]
+  assert.ok(manual.length > 0)
+  assert.ok(manual.every((row) => row.dataset.tier === 'manual' || row.dataset.tier === 'panel'))
+})

@@ -2961,6 +2961,13 @@ var SETTING_PATTERN_AUDIT = Object.freeze([
 var DEPRECATED_SETTINGS = Object.freeze(Object.fromEntries(
   Object.entries(SETTING_AUDIT).filter(([, entry]) => entry.verdict === "deprecated").map(([key, entry]) => [key, entry.note])
 ));
+function settingAudit(key) {
+  if (typeof key !== "string" || !key.trim()) return null;
+  const exact = SETTING_AUDIT[key];
+  if (exact) return exact;
+  const rule = SETTING_PATTERN_AUDIT.find((item) => item.pattern.test(key));
+  return rule ? { verdict: rule.verdict, consumer: rule.consumer } : null;
+}
 function deprecatedSettingReason(key) {
   return Object.hasOwn(DEPRECATED_SETTINGS, key) ? DEPRECATED_SETTINGS[key] : null;
 }
@@ -9544,6 +9551,7 @@ var settings_css_default = `@scope (.orch-settings) {
   .settings-content {
     display: flex;
     flex-direction: column;
+    min-height: 0;
   }
 
   .settings-content.is-route {
@@ -9557,6 +9565,7 @@ var settings_css_default = `@scope (.orch-settings) {
     justify-content: space-between;
     gap: 8px;
     flex: none;
+    flex-wrap: wrap;
     padding: 8px 16px;
     border-top: 1px solid var(--border);
     background: var(--surface);
@@ -9634,7 +9643,7 @@ var settings_css_default = `@scope (.orch-settings) {
   .setall-key { color: var(--text); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); font-weight: 600; overflow-wrap: anywhere; }
   .setall-kind { flex: none; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
   .setall-desc { margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
-  .setall-control { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+  .setall-control { display: flex; align-items: center; gap: var(--s2); min-width: 0; max-width: 100%; }
   .setall-control .input, .setall-control .select { flex: 1; min-width: 0; }
   .setall-unit { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
   .setall-unit .input { flex: 1; min-width: 0; }
@@ -9660,8 +9669,8 @@ var settings_css_default = `@scope (.orch-settings) {
   .set-json[aria-invalid="true"] { border-color: var(--danger); }
   .set-value { margin: 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 16px; max-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .set-row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .set-models { display: flex; flex-direction: column; gap: 4px; }
-  .set-model-row { display: grid; grid-template-columns: minmax(120px, 1fr) 96px 88px 88px 28px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+  .set-models { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; overflow-x: auto; }
+  .set-model-row { display: grid; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
   .set-model-head { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); border-top: 0; }
   .set-model-name { font-family: var(--font-mono); font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .set-inline-switch { justify-self: center; }
@@ -9692,6 +9701,82 @@ var settings_css_default = `@scope (.orch-settings) {
   .settings-content.is-sidebar { padding: 12px; }
   .rs-body > .brief-preview { margin-top: 8px; }
   .hist-detail .hist-back { align-self: flex-start; }
+
+  /* ---------- k5955: читаемые строки, уровни и фолды реестра ---------- */
+  .set-pane { max-width: 980px; }
+
+  .set-tier-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .set-tier-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .set-tier-chip b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .set-tier-chip.is-manual { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .set-tier-chip.is-manual b { color: var(--accent-ink); }
+  .set-tier-chip.is-muted { color: var(--text-dim); }
+
+  .setall-row { gap: 8px; padding: 14px 16px; }
+  .setall-row.is-derived, .setall-row.is-alias { background: var(--bg); }
+  .setall-row .tag { color: var(--text-dim); }
+  .setall-row.is-deprecated { background: var(--surface-2); }
+  .setall-row.is-derived .setall-key, .setall-row.is-alias .setall-key, .setall-row.is-deprecated .setall-key { color: var(--text-dim); }
+  .setall-row-head { align-items: flex-start; gap: 12px; }
+  .setall-heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .setall-key { font-size: 13px; line-height: 18px; }
+  .setall-code { color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); overflow-wrap: anywhere; }
+  .setall-badges { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+  .setall-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .setall-badge.is-manual { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .setall-badge.is-panel { border-color: var(--accent); color: var(--accent-ink); }
+  .setall-badge.is-alias { border-color: var(--warning); color: var(--warning-ink); }
+  .setall-badge.is-derived { background: var(--surface-2); }
+  .setall-badge.is-deprecated { border-color: var(--warning); background: var(--warning-soft); color: var(--warning-ink); }
+  .setall-badge.is-source { font-family: var(--font-mono); }
+
+  .setall-desc { color: var(--text-dim); font-size: var(--fs-small); line-height: 18px; overflow-wrap: anywhere; }
+
+  .setall-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 18px; min-width: 0; margin: 2px 0 0; padding-top: 8px; border-top: 1px dashed var(--border); }
+  .setall-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .setall-fact dt { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+  .setall-fact dd { margin: 0; color: var(--text); font-size: var(--fs-small); line-height: 18px; overflow-wrap: anywhere; }
+  .setall-fact dd.set-mono { font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 17px; }
+
+  .setall-effective { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; margin: 0; padding: 6px 10px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .setall-effective code { color: var(--text); font-family: var(--font-mono); }
+
+  .setall-lock { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--warning-ink); font-size: var(--fs-small); line-height: 18px; overflow-wrap: anywhere; }
+  .setall-lock .i { --sz: 14px; flex: none; margin-top: 2px; }
+  .setall-value { display: block; flex: 1 1 auto; width: 100%; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  .setall-fold { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+  .setall-fold-summary { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; border: 0; background: var(--surface-2); color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+  .setall-fold-summary:hover { background: var(--border); }
+  .setall-fold-title { flex: none; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
+  .setall-fold-note { min-width: 0; overflow: hidden; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); text-overflow: ellipsis; white-space: nowrap; }
+  .setall-fold-chev { --sz: 16px; margin-left: auto; flex: none; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
+  .setall-fold.is-open .setall-fold-chev { transform: rotate(180deg); }
+  .setall-fold-body { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+  .setall-fold-hint { max-width: 84ch; margin: 0; padding: 8px 10px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-small); line-height: 18px; }
+  .setall-fold.is-deprecated .setall-fold-summary { background: var(--warning-soft); }
+  .setall-fold.is-deprecated .setall-fold-title { color: var(--warning-ink); }
+  .setall-fold.is-deprecated .setall-fold-note { color: var(--warning-ink); }
+  .setall-subgroup { display: flex; flex-direction: column; gap: 6px; }
+  .setall-subgroup-title { display: flex; align-items: center; gap: 8px; margin: 0; padding: 2px; color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .setall-subgroup-title .count-chip { margin-left: auto; }
+
+  .setall-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .setall-filter { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
+  .setall-filter:hover { border-color: var(--border-strong); color: var(--text); }
+  .setall-filter.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; }
+  .setall-filter .count-chip { font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 720px) {
+    .settings-layout { flex-direction: column; }
+    .settings-nav { width: auto; padding: 8px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+    .set-nav { flex-direction: row; }
+    .set-nav-item { flex: none; }
+    .settings-content { padding: 14px; }
+    .setall-row-head { flex-direction: column; }
+    .setall-badges { justify-content: flex-start; }
+    .setall-fold-note { display: none; }
+  }
 
 }
 `;
@@ -9907,35 +9992,7 @@ function SettingsAccess({ tools }) {
 }
 var Component5 = SettingsAccess;
 
-// client-src/screens/settings.jsx
-var ROLES = Object.freeze([
-  Object.freeze({ id: "coder", name: "Кодер", icon: "i-cpu" }),
-  Object.freeze({ id: "reviewer", name: "Ревьюер", icon: "i-eye" }),
-  Object.freeze({ id: "tester", name: "Тестировщик", icon: "i-shield" }),
-  Object.freeze({ id: "orchestrator", name: "Оркестратор", icon: "i-user" })
-]);
-var SECTIONS = Object.freeze([
-  Object.freeze({ id: "models", nav: "Модели и лимиты", icon: "i-cpu", title: "Модели и лимиты", description: "Пул воркеров: модели, число слотов и лимиты агентов. Значения можно править." }),
-  Object.freeze({ id: "access", nav: "Доступ", icon: "i-key", title: "Доступ", description: "Git-токен и доступ к данным. В UI показываются только флаги и источник секрета." }),
-  Object.freeze({ id: "board", nav: "Доска", icon: "i-board", title: "Доска", description: "Что показывать на доске и как выглядит интерфейс." }),
-  Object.freeze({ id: "flow", nav: "Флоу и типы", icon: "i-layers", title: "Флоу и типы", description: "Пресеты этапов и редактор типов карточек." }),
-  Object.freeze({ id: "release", nav: "Релиз и проверки", icon: "i-flag", title: "Релиз и проверки", description: "Проверки, которые должны пройти до перехода карточки в Pre-release." }),
-  Object.freeze({ id: "automation", nav: "Автоматизация", icon: "i-bolt", title: "Автоматизация", description: "Что оркестратор делает без участия человека." }),
-  Object.freeze({ id: "notifications", nav: "Уведомления", icon: "i-bell", title: "Уведомления", description: "Какие события и по каким каналам приходят. Строка - событие, столбец - канал." }),
-  Object.freeze({ id: "experiments", nav: "Эксперименты", icon: "i-activity", title: "Эксперименты", description: "Веса боли, параметры запуска и журнал экспериментов." }),
-  Object.freeze({ id: "data", nav: "Данные", icon: "i-database", title: "Данные", description: "Где лежит база оркестратора и сколько места она занимает." }),
-  Object.freeze({ id: "all", nav: "Все настройки", icon: "i-sliders", title: "Все настройки", description: "Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом." }),
-  Object.freeze({ id: "soul", nav: "Роли и Соул", icon: "i-user", title: "Роли и Соул", description: "Соул владельца, вставки оркестратора и история версий." })
-]);
-var PATH_BY_SECTION = Object.freeze(Object.fromEntries(SECTIONS.map((section) => [
-  section.id,
-  section.id === "models" ? "/settings/models" : "/settings/" + section.id
-])));
-var SUBROUTES = Object.freeze([
-  ...SECTIONS.map((section) => Object.freeze({ path: PATH_BY_SECTION[section.id], label: section.nav })),
-  Object.freeze({ path: "/settings/soul/history", label: "История версий" }),
-  Object.freeze({ path: "/sidebar", label: "Все настройки в боковой панели" })
-]);
+// client-src/screens/settings-catalog.mjs
 var bool = (label3, hint) => ({ kind: "boolean", label: label3, hint });
 var int2 = (label3, hint, min, max) => ({ kind: "number", label: label3, hint, min, max, integer: true });
 var dec = (label3, hint, min, max) => ({ kind: "number", label: label3, hint, min, max });
@@ -9949,26 +10006,41 @@ function registryOf(section, specs) {
 }
 var REGISTRY = new Map([
   ...registryOf("models", {
-    "pool.models": json("Модели пула", "Имя модели, слоты, maxWorkers и поддержка картинок.", "array"),
-    "pool.branch": str("Ветка цикла среза", "Сюда интегрируются принятые срезы."),
-    "pool.slotSemantics": sel("Слот пула", "exclusive - один кодер, pair - кодер и ревьюер одной модели.", ["exclusive", "pair"], { exclusive: "Один кодер", pair: "Кодер + ревьюер" }),
-    "review.wipLimit": int2("Лимит Review", "Сколько карточек в Review, пока новые старты кодеров запрещены.", 1, 10),
+    "pool.models": json("Модели пула", "Состав пула: модель, число слотов, предел кодеров (maxWorkers) и поддержка картинок. Штука модели = 1 кодер + 1 ревьюер.", "array"),
+    "pool.branch": str("Ветка цикла среза", "Ветка, куда мержатся принятые срезы и откуда идёт пуш и CI."),
+    "pool.slotSemantics": sel("Слот пула", "Как считается слот: exclusive - один кодер, pair - кодер и ревьюер одной модели.", ["exclusive", "pair"], { exclusive: "Один кодер", pair: "Кодер + ревьюер" }),
+    "pool.approvedBy": str("Пул согласовал", "Кто согласовал текущий состав пула (имя владельца)."),
+    "pool.date": str("Дата согласования", "Когда согласован состав пула; пара к approvedBy."),
+    "pool.deliverySince": str("Политика ревью с даты", "С этой даты Done-карточки проверяются политикой ревью (approve с коммитом)."),
+    "pool.reviewSince": str("Обязательное ревью с даты", "С этой даты карточки проверяются политикой обязательного ревью."),
+    "pool.worktreePolicy": str("Политика worktree", "Кому выделять изолированное дерево: all-coders - каждому кодеру."),
+    "pool.reviewRequiredForUi": bool("Ревью для UI", "Обязательно ли ревью для UI и вёрстки."),
+    "pool.uiCardsOnlyForImageModels": bool("UI - только моделям с картинками", "UI-карточки при кодинге и ревью отдавать только моделям с поддержкой изображений, если такие есть в пуле."),
+    "pool.reviewMinPriority": sel("Ревью от критичности", "С этой критичности карточка обязательно идёт через ревьюера.", ["low", "medium", "high", "critical"], { low: "Низкая", medium: "Средняя", high: "Высокая", critical: "Критическая" }),
+    "pool.reviewMinLines": int2("Мин. строк для ревью", "Мелкий не-UI фикс короче N строк ревью не требует (кроме гейтов, денег и миграций).", 0, 9007199254740991),
+    "pool.midSessionChange": json("Смена пула в сессии", "Можно ли менять состав пула посреди сессии и с чьим апрувом.", "object"),
+    "pool.ciReserve": json("CI-резерв", "Временное расширение пула под CI-only карточки, пока CI красный.", "object"),
+    "workers.processWipLimit": int2("Процессных в работе", "Сколько процессных карточек может идти одновременно.", 1, 64),
+    "workers.reviewWipLimit": int2("Лимит Review", "Сколько карточек держать в Review, пока новые старты кодеров запрещены.", 0, 64),
+    "workers.reviewFirst": bool("Сначала ревью", "Новые кодеры не стартуют, пока Review не разгрузится."),
+    "review.wipLimit": int2("Лимит Review (алиас)", "Старое имя workers.reviewWipLimit: читается, если канон не задан.", 1, 10),
     "agents.maxSessionMinutes": int2("Максимальная сессия", "Минут жизни агента до пересоздания по TTL.", 1, 1440),
-    "agents.maxContextTokens": int2("Контекст агента", "Порог контекста, после которого сессия сворачивается.", 0, Number.MAX_SAFE_INTEGER),
+    "agents.maxContextTokens": int2("Контекст агента", "Порог контекста, после которого сессия сворачивается.", 0, 9007199254740991),
     "agents.maxWorkersWarn": int2("Порог воркеров", "Предупреждение о числе кодеров на модель.", 1, 64),
     "agents.stalePingMin": int2("Порог зависания", "Минут без контакта с агентом до пометки «завис».", 1, 120),
-    "agents.stallMin": int2("Порог перехвата", "Минут без действий, файлов и отчёта до признака «завис» и штатного перехвата.", 1, 1440)
+    "agents.stallMin": int2("Порог перехвата", "Минут без действий, файлов и отчёта до признака «завис» и штатного перехвата.", 1, 1440),
+    "agent.reuse": bool("Переиспользовать агентов", "Живой агент вместо нового на каждую карточку.")
   }),
   ...registryOf("access", {
-    "git.token": secret("Git-токен", "Чтение и запись репозитория. Текущее значение не показывается."),
+    "git.token": secret("Git-токен", "Чтение и запись репозитория. Текущее значение не показывается - только флаг «задан»."),
     "access.dataAuth": bool("Требовать data-токен", "Токен обязателен даже с loopback-адреса."),
     "access.tokenHash": readonly("Хэш data-токена", "Значение не отдаётся: только флаг «задан»."),
     "secretKeySource": sel("Источник ключа секретов", "Откуда берётся ключ шифрования секретов.", ["env", ".dsh/.secret"])
   }),
   ...registryOf("board", {
-    "board.mode": sel("Режим доски", "kanban - обычный, release - по релизам.", ["kanban", "release"]),
-    "board.intakeOpen": bool("Принимать из Triage", "Открыт ли вход новым карточкам."),
-    "board.stop": bool("Стоп-кран доски", "Останавливает работу оркестратора до выключения."),
+    "board.mode": sel("Режим доски", "Отображение доски в панели: kanban - колонки, release - по релизам.", ["kanban", "release"], { kanban: "Канбан", release: "Релизы" }),
+    "board.intakeOpen": bool("Принимать из Triage", "Открыт ли вход новым карточкам в первой колонке."),
+    "board.stop": bool("Стоп-кран доски", "Останавливает спавн и работу оркестратора до выключения."),
     "board.doneLimit": int2("Лимит Done", "Сколько завершённых карточек держать на доске.", 0, 1e3),
     "board.archiveAfterDays": int2("Архив: порог, дней", "После порога карточка уходит в архив.", 0, 3650),
     "board.theme": sel("Тема", "Тема панели.", ["system", "light", "dark"], { system: "Системная", light: "Светлая", dark: "Тёмная" }),
@@ -9985,12 +10057,14 @@ var REGISTRY = new Map([
     "release.targetBranch": str("Целевая ветка", "Куда мержится релиз."),
     "release.checks": json("Проверки релиза", "Команда, обязательность, таймаут и when каждой проверки.", "array"),
     "release.ciTimeoutMin": int2("Таймаут CI", "Сколько минут ждать CI релиза.", 1, 240),
-    "release.pushBy": sel("Кто пушит релиз", "Владелец, оркестратор или автоматически.", ["owner", "orchestrator", "auto"]),
-    "release.gitProvider": sel("Провайдер", "auto - GitHub при токене, иначе manual.", ["auto", "github", "manual"], { auto: "Авто", github: "GitHub", manual: "manual" }),
+    "release.pushBy": sel("Кто пушит релиз", "Владелец, оркестратор или автоматически.", ["owner", "orchestrator", "auto"], { owner: "Владелец", orchestrator: "Оркестратор", auto: "Автоматически" }),
+    "release.gitProvider": sel("Провайдер", "auto - GitHub при токене, иначе manual.", ["auto", "github", "manual"], { auto: "Авто", github: "GitHub", manual: "Вручную" }),
     "release.autoPush": bool("Авто-пуш", "Пушить срез после зелёных проверок."),
     "release.autoMergePr": bool("Авто-мерж ПР", "Мержить ПР после зелёного CI и approve."),
     "release.blockRemindMin": int2("Напоминание блокировки", "Как часто напоминать о заблокированных мержах.", 0, 1440),
-    "integrate.preCheck": bool("Проверки перед интеграцией", "Гонять проверки перед мержем среза.")
+    "integrate.preCheck": bool("Проверки перед интеграцией", "Гонять проверки перед мержем среза."),
+    "gates.forbidBypass": bool("Запрет обходов", "Закрывает обходные маршруты настроек: менять только штатным инструментом. Выключать может только владелец."),
+    "gates.unpushedMainMinutes": int2("Незапушенный main, мин", "Сколько минут ветка цикла может быть впереди origin до красного guard.", 0, 9007199254740991)
   }),
   ...registryOf("automation", {
     "automation.autoRetry": bool("Авто-ретраи", "Повторять упавшие проверки до двух раз."),
@@ -10000,6 +10074,22 @@ var REGISTRY = new Map([
     "automation.leadCanChangeSettings": bool("Оркестратор меняет по команде", "Только по явной команде владельца из чата."),
     "automation.errorBudgetWindowCards": int2("Окно бюджета ошибок", "Сколько карточек смотреть для доли красных.", 5, 200),
     "automation.errorBudgetMaxRedPct": int2("Бюджет ошибок, %", "Порог красных в окне бюджета.", 1, 100),
+    "liteWork.enabled": bool("Lite-поток", "Простая не-UI задача без плана и отдельного ревью."),
+    "liteWork.nonUiOnly": bool("Lite только не-UI", "Запрещать lite-поток, если срез трогает UI-файлы."),
+    "liteWork.maxFiles": int2("Lite: файлов", "Потолок файлов в lite-срезе.", 1, 1e3),
+    "liteWork.maxLines": int2("Lite: строк", "Потолок изменённых строк в lite-срезе.", 1, 1e5),
+    "liteWork.skipPlan": bool("Lite без плана", "Идти без плана и апрува (решается кодом lite-потока)."),
+    "liteWork.skipReview": bool("Lite без ревью", "Не требовать отдельного ревью (решается кодом lite-потока)."),
+    "liteWork.brief": sel("Lite: бриф", "Состав брифа lite-задачи.", ["minimal"]),
+    "brief.injectKb": dec("Инжект, КБ", "Потолок размера инжект-секции брифа в килобайтах.", 0, 1024),
+    "brief.injectBlocks": int2("Инжект, блоков", "Потолок числа блоков инжекта в брифе.", 0, 1e4),
+    "injectKb": dec("Инжект, КБ (алиас)", "Старое имя бюджета инжекта; читается, если не задан brief.injectKb.", 0, 1024),
+    "injectBlocks": int2("Инжект, блоков (алиас)", "Старое имя числа блоков; читается, если не задан brief.injectBlocks.", 0, 1e4),
+    "ownerApprovals.enabled": bool("Согласование владельца", "Требовать согласование владельца для рискованных действий."),
+    "ownerApprovals.by": str("Согласовал", "Кто выдал согласование."),
+    "ownerApprovals.since": str("Согласование с", "С какого времени согласование действует."),
+    "ownerApprovals.quote": str("Цитата команды", "Цитата команды владельца, на которой основано согласование."),
+    "ownerApprovals.maxAgeHours": int2("Свежесть согласования, ч", "Сколько часов согласование считается свежим.", 1, 8760),
     "tick.intervalSec": int2("Интервал тика", "Период тика оркестратора, секунд.", 1, 3600),
     "suspended.remindMin": int2("Напоминание suspended", "Как часто напоминать о suspended-карточках.", 0, 1440),
     "prev.waitRemindMin": int2("Ожидание prev", "Сколько минут ждать prev-карточку перед напоминанием.", 1, 10080),
@@ -10009,8 +10099,7 @@ var REGISTRY = new Map([
     "retry.backoff": sel("Паузы повторов", "Интервалы повторов в секундах.", ["10/30/60", "30/60/120"]),
     "brief.injectLimit": sel("Что в брифе", "Только id (ids) или полные тексты (full).", ["ids", "full"], { ids: "Только id", full: "Полные тексты" }),
     "worktree.syncBeforeCommit": bool("Синхронизация worktree", "Синхронизировать с веткой перед коммитом."),
-    "agent.reuse": bool("Переиспользовать агентов", "Живой агент вместо нового на каждую карточку."),
-    "agentCannotChangeSettings": readonly("Легаси-алиас", "Устаревший ключ: читается только для старых БД.")
+    "agentCannotChangeSettings": bool("Легаси: агент не меняет", "Старое имя automation.agentCannotChangeSettings для старых БД.")
   }),
   ...registryOf("notifications", {
     "notifications.events": json("Матрица уведомлений", "Событие × канал (чат, тост, звук).", "object"),
@@ -10023,17 +10112,25 @@ var REGISTRY = new Map([
     "experiments.nStopCards": int2("nStop карточек", "Сколько карточек на руку до остановки.", 1, 1e3),
     "experiments.nStopEvents": int2("nStop событий", "Сколько событий на руку до остановки.", 1, 1e4),
     "experiments.killCriterion": dec("kill-критерий", "Доля ухудшения, при которой эксперимент останавливается (0..1).", 0, 1),
-    "experiments.calibrationWindow": int2("Окно калибровки", "Окно калибровки k, карточек; 0 — вся история.", 0, 180)
+    "experiments.calibrationWindow": int2("Окно калибровки", "Окно калибровки k, карточек; 0 - вся история.", 0, 180),
+    "improvements.injectLimit": int2("Улучшений в бриф", "Сколько улучшений инжектится в бриф за раз.", 1, 50),
+    "improvements.openWindowHours": int2("Окно выбора пути, ч", "Сколько часов открытое улучшение ждёт выбора пути.", 1, 720),
+    "improvements.effectWindowDays": int2("Окно эффекта, дней", "Сколько дней длится оценка эффекта улучшения.", 1, 90),
+    "improvements.minSamples": int2("Мин. наблюдений", "Минимум наблюдений для вердикта по улучшению.", 2, 100)
   }),
   ...registryOf("data", {
     "storage.maxDbBytes": int2("Предел базы", "Предел размера базы, байт.", 256 * 1024 * 1024, 1024 * 1024 * 1024),
     "storage.backupKeep": int2("Хранить backup", "Сколько backup-копий держать.", 1, 100),
     "storage.eventsDays": int2("События, дней", "Сколько дней хранить события.", 1, 3650),
     "storage.measurementDays": int2("Замеры, дней", "Сколько дней хранить замеры.", 1, 3650),
-    "storage.retentionDays": int2("Ретенция журнала", "Общая ретенция событий, дней; 0 - хранить всё.", 0, Number.MAX_SAFE_INTEGER),
-    "storage.pruneToMb": int2("Prune до", "До какого размера чистить базу, МБ; 0 - не чистить.", 0, Number.MAX_SAFE_INTEGER)
-  }),
-  ...registryOf("data", {
+    "storage.retentionDays": int2("Ретенция журнала", "Общая ретенция событий, дней; 0 - хранить всё.", 0, 9007199254740991),
+    "storage.pruneToMb": int2("Prune до", "До какого размера чистить базу, МБ; 0 - не чистить.", 0, 9007199254740991),
+    "journals.metrics": str("Журнал метрик", "Путь журнала метрик итераций."),
+    "journals.retro": str("Журнал ретро", "Путь журнала ретро."),
+    "journals.cycle": str("Журнал цикла", "Путь журнала цикла улучшений."),
+    "journals.raw": str("Сырые записи", "Путь сырых записей журнала."),
+    "journals.reviews": str("Журнал ревью", "Путь журнала вердиктов ревью."),
+    "journals.archive": str("Архив журналов", "Куда ротация складывает старые записи."),
     "migration.complete": readonly("Миграция завершена", "Маркер полноты переноса доски в store."),
     "migration.at": readonly("Миграция: время", "Когда маркер записан."),
     "migration.counts": readonly("Миграция: числа", "Карточки, комментарии и замеры на момент переноса.")
@@ -10061,27 +10158,6 @@ function kindOfType(type, editable) {
       return "string";
   }
 }
-function settingMeta(key, value, entry) {
-  const known2 = REGISTRY.get(key);
-  const reason = entry?.deprecated === true ? entry.description || deprecatedSettingReason(key) : null;
-  if (reason) {
-    const hint = String(reason).replace(/^Устарело:\s*/, "");
-    return { ...known2 ?? { section: entry?.section ?? "all", label: key }, kind: "readonly", hint: "Устарело: " + hint };
-  }
-  if (known2) return known2;
-  const pattern = KEY_PATTERNS.find((rule) => rule.pattern.test(key));
-  if (pattern) return pattern.spec;
-  if (entry?.section || entry?.type) {
-    return {
-      section: SECTIONS.some((item) => item.id === entry.section) ? entry.section : "all",
-      kind: kindOfType(entry.type, entry.editable),
-      label: String(key).replace(/^process\./, ""),
-      hint: entry.description || (entry.source && entry.source !== "store" ? "Настройка процесса: значение из " + entry.source + "." : void 0)
-    };
-  }
-  const section = SECTIONS.some((item) => item.id === key.split(".")[0]) ? key.split(".")[0] : "all";
-  return { section, kind: inferKind(value), label: key, hint: "Ключа нет в клиентском реестре: тип выведен из значения.", unknown: true };
-}
 function inferKind(value) {
   if (typeof value === "boolean") return "boolean";
   if (typeof value === "number") return "number";
@@ -10089,6 +10165,265 @@ function inferKind(value) {
   if (value !== null && typeof value === "object" && !Array.isArray(value) && typeof value.set === "boolean") return "secret";
   return "json";
 }
+var SECTION_IDS = Object.freeze(["models", "access", "board", "flow", "release", "automation", "notifications", "experiments", "data", "all", "soul"]);
+var SECTIONS_SOME = (id) => typeof id === "string" && SECTION_IDS.includes(id);
+function settingMeta(key, value, entry) {
+  const known2 = REGISTRY.get(key);
+  const audit = settingAudit(key);
+  const reason = entry?.deprecated === true || audit?.verdict === "deprecated" ? entry?.description || deprecatedSettingReason(key) || "ключ не читается кодом" : null;
+  if (reason) {
+    const hint = String(reason).replace(/^Устарело:\s*/, "");
+    return { ...known2 ?? { section: entry?.section ?? "all", label: key }, kind: "readonly", hint: "Устарело: " + hint };
+  }
+  if (audit?.verdict === "alias") {
+    const base = known2 ?? { section: entry?.section ?? "all", label: key };
+    const canon = canonicalKeyOf(key);
+    return { ...base, kind: "readonly", hint: (base.hint ? base.hint + " " : "") + "Алиас: канон " + canon + "." };
+  }
+  if (known2) return known2;
+  const pattern = KEY_PATTERNS.find((rule) => rule.pattern.test(key));
+  if (pattern) return pattern.spec;
+  if (entry?.section || entry?.type) {
+    return {
+      section: SECTIONS_SOME(entry.section) ? entry.section : "all",
+      kind: kindOfType(entry.type, entry.editable),
+      label: String(key).replace(/^process\./, ""),
+      hint: entry.description || (entry.source && entry.source !== "store" ? "Настройка процесса: значение из " + entry.source + "." : void 0)
+    };
+  }
+  const section = SECTIONS_SOME(key.split(".")[0]) ? key.split(".")[0] : "all";
+  return { section, kind: inferKind(value), label: key, hint: "Ключа нет в клиентском реестре: тип выведен из значения.", unknown: true };
+}
+var TIER_ORDER = Object.freeze(["manual", "panel", "alias", "derived", "deprecated"]);
+var TIERS = Object.freeze({
+  manual: Object.freeze({ title: "Ручные настройки", badge: "ручная", note: "Меняется здесь: значение уходит в store через setting_change." }),
+  panel: Object.freeze({ title: "Ручные настройки", badge: "панель", note: "Меняет только отображение панели." }),
+  alias: Object.freeze({ title: "Служебные и алиасы", badge: "алиас", note: "Запасной ключ канона: правится канон, здесь только просмотр." }),
+  derived: Object.freeze({ title: "Только просмотр", badge: "просмотр", note: "Производное или служебное значение: меняется в источнике, не здесь." }),
+  deprecated: Object.freeze({ title: "Устаревшее", badge: "устарело", note: "Значение принимается ради старых БД, но код его не читает." })
+});
+var ALIAS_CANON = Object.freeze({
+  "review.wipLimit": "workers.reviewWipLimit",
+  "injectKb": "brief.injectKb",
+  "injectBlocks": "brief.injectBlocks"
+});
+var PROCESS_CANON = Object.freeze({
+  "process.pool.branch": "pool.branch",
+  "process.pool.deliverySince": "pool.deliverySince",
+  "process.pool.reviewRequiredForUi": "pool.reviewRequiredForUi",
+  "process.pool.uiCardsOnlyForImageModels": "pool.uiCardsOnlyForImageModels",
+  "process.pool.reviewMinPriority": "pool.reviewMinPriority",
+  "process.pool.reviewMinLines": "pool.reviewMinLines",
+  "process.pool.worktreePolicy": "pool.worktreePolicy",
+  "process.processWipLimit": "workers.processWipLimit",
+  "process.reviewWipLimit": "workers.reviewWipLimit",
+  "process.reviewFirst": "workers.reviewFirst",
+  "process.gates.unpushedMainMinutes": "gates.unpushedMainMinutes",
+  "process.liteWork.enabled": "liteWork.enabled",
+  "process.liteWork.nonUiOnly": "liteWork.nonUiOnly",
+  "process.liteWork.maxFiles": "liteWork.maxFiles",
+  "process.liteWork.maxLines": "liteWork.maxLines",
+  "process.liteWork.skipPlan": "liteWork.skipPlan",
+  "process.liteWork.skipReview": "liteWork.skipReview",
+  "process.liteWork.brief": "liteWork.brief"
+});
+function canonicalKeyOf(key) {
+  return ALIAS_CANON[key] ?? PROCESS_CANON[key] ?? null;
+}
+function tierOf(key, meta, entry, audit = settingAudit(key)) {
+  if (entry?.deprecated === true || audit?.verdict === "deprecated") return "deprecated";
+  if (audit?.verdict === "alias") return "alias";
+  if (meta?.kind === "readonly" || entry?.editable === false && entry?.missing !== true) return "derived";
+  if (audit?.verdict === "panel") return "panel";
+  return "manual";
+}
+function describeRange(meta) {
+  if (!meta) return "не задано";
+  switch (meta.kind) {
+    case "number": {
+      const unit = meta.unit ? " " + meta.unit : "";
+      if (meta.min !== void 0 && meta.max !== void 0) return "от " + meta.min + " до " + meta.max + unit;
+      if (meta.min !== void 0) return "не меньше " + meta.min + unit;
+      if (meta.max !== void 0) return "не больше " + meta.max + unit;
+      return meta.integer ? "целое число" : "число";
+    }
+    case "select":
+      return (meta.options ?? []).map((option) => meta.labels?.[option] ? option + " (" + meta.labels[option] + ")" : option).join(" · ") || "нет вариантов";
+    case "boolean":
+      return "вкл / выкл";
+    case "secret":
+      return "новое значение; текущее не показывается";
+    case "json":
+      return meta.valueType === "array" ? "JSON-массив" : meta.valueType === "object" ? "JSON-объект" : "JSON";
+    case "readonly":
+      return "только просмотр";
+    default:
+      return "строка";
+  }
+}
+var EFFECTS = Object.freeze({
+  "pool.models": "Меняет состав пула, число слотов и лимит кодеров. Действует на новые старты; живые агенты доработают текущий заход.",
+  "pool.branch": "Меняет ветку цикла: срезы мержатся сюда, отсюда идёт пуш и CI. Незапушенные коммиты старой ветки остаются.",
+  "workers.processWipLimit": "Ограничивает число одновременно идущих процессных карточек: лишние ждут в Todo.",
+  "workers.reviewWipLimit": "Сверх лимита новые кодеры не стартуют, пока Review не разгрузится.",
+  "workers.reviewFirst": "Включает правило «сначала ревью»: старт кодера ждёт разгрузки Review.",
+  "board.mode": "Меняет только отображение панели: серверная логика режим доски не читает.",
+  "board.intakeOpen": "false закрывает приём: новые карточки в первой колонке создать нельзя.",
+  "board.stop": "true останавливает спавн и работу оркестратора до выключения.",
+  "git.token": "Токен шифруется в store и не возвращается в UI; действует для следующих git-операций.",
+  "access.dataAuth": "true требует data-токен даже с loopback-адреса.",
+  "gates.forbidBypass": "true закрывает обходные маршруты настроек; выключить может только владелец.",
+  "gates.unpushedMainMinutes": "Guard краснеет, если ветка цикла впереди origin дольше N минут.",
+  "liteWork.enabled": "Включает или выключает lite-поток для новых срезов.",
+  "liteWork.maxFiles": "Срез больше N файлов перестаёт быть lite и идёт обычным путём.",
+  "liteWork.maxLines": "Срез длиннее N строк перестаёт быть lite и идёт обычным путём.",
+  "brief.injectKb": "Меняет бюджет инжекта: слишком большая секция обрезается по лимиту.",
+  "brief.injectBlocks": "Меняет число блоков инжекта, которые попадут в бриф.",
+  "agents.maxSessionMinutes": "Живая сессия свернётся по TTL и стартует заново при следующей работе.",
+  "agents.stallMin": "Меняет, через сколько минут без активности замер считается зависшим и перехватывается.",
+  "storage.retentionDays": "Следующий prune_run удалит события старше окна; 0 - хранить всё."
+});
+function describeEffect(key, meta, entry) {
+  const audit = settingAudit(key);
+  if (audit?.verdict === "deprecated") return "Ничего: ключ не читается кодом, значение хранится ради старых БД.";
+  if (audit?.verdict === "alias") return "Меняет только запасное значение: канон " + canonicalKeyOf(key) + " важнее.";
+  if (audit?.verdict === "panel") return EFFECTS[key] ?? "Меняет только отображение панели.";
+  if (EFFECTS[key]) return EFFECTS[key];
+  if (meta?.kind === "readonly") return "Значение меняется в источнике, не здесь.";
+  if (meta?.kind === "secret") return "Секрет шифруется в store и не возвращается в UI; действует для следующих операций.";
+  if (meta?.kind === "boolean") return "После сохранения включает или выключает поведение, которое читает ключ.";
+  if (meta?.kind === "number") return "После сохранения сервер проверит диапазон и запишет число в store; читатели увидят новое значение.";
+  if (meta?.kind === "select") return "После сохранения переключает режим на выбранное значение.";
+  if (meta?.kind === "json") return "После сохранения список или объект заменяется целиком; сервер проверит форму.";
+  if (meta?.kind === "string") return "После сохранения строка применяется к следующим операциям.";
+  return "После сохранения значение применяется к следующим операциям.";
+}
+function describeConsumer(key, entry) {
+  const audit = settingAudit(key);
+  if (audit?.consumer) return audit.consumer;
+  if (entry?.source && entry.source !== "store") return "источник: " + entry.source;
+  if (String(key).startsWith("process.")) return "процесс guard (производное значение)";
+  return "в аудите не размечен";
+}
+function readonlyReasonOf(key, meta, entry, audit = settingAudit(key)) {
+  if (entry?.deprecated === true || audit?.verdict === "deprecated") {
+    const reason = entry?.description && String(entry.description).startsWith("Устарело:") ? String(entry.description) : "Устарело: " + (deprecatedSettingReason(key) ?? "ключ не читается кодом");
+    return reason;
+  }
+  if (audit?.verdict === "alias") {
+    return "Алиас: канон " + canonicalKeyOf(key) + ". Меняй канонический ключ, чтобы не было двух значений.";
+  }
+  if (entry?.missing === true) return "Ключа нет в store: действует значение по умолчанию.";
+  if (String(key).startsWith("process.")) {
+    return "Производное значение процесса" + (entry?.source ? " (источник: " + entry.source + ")" : "") + ": считается из store, файлов процесса и констант.";
+  }
+  if (key === "board.columns") return "Колонки и WIP-лимиты живут в таблице колонок: панель их не меняет.";
+  if (String(key).startsWith("migration.")) return "Маркер миграции пишется автоматически при переносе доски в store.";
+  if (key === "access.tokenHash") return "Хэш data-токена не отдаётся: только флаг «задан».";
+  if (String(key).startsWith("role.")) return "Правится в разделе «Роли и Соул».";
+  if (meta?.kind === "readonly") return "Ключ доступен только для просмотра.";
+  return null;
+}
+function partitionEntries(entries = []) {
+  const list = entries.map((entry) => ({ ...entry }));
+  const byKey = new Map(list.map((entry) => [entry.key, entry]));
+  const hidden = /* @__PURE__ */ new Set();
+  for (const entry of list) {
+    if (!String(entry.key).startsWith("process.")) continue;
+    const canon = PROCESS_CANON[entry.key];
+    const target = canon ? byKey.get(canon) : null;
+    if (!target) continue;
+    if (target.missing === true || target.value === void 0) {
+      target.effective = { value: entry.value, source: entry.source ?? "process", from: entry.key };
+    }
+    hidden.add(entry.key);
+  }
+  const buckets = { manual: [], panel: [], alias: [], derived: [], deprecated: [] };
+  for (const entry of list) {
+    if (hidden.has(entry.key)) continue;
+    const meta = settingMeta(entry.key, entry.value, entry);
+    buckets[tierOf(entry.key, meta, entry)].push(entry);
+  }
+  return buckets;
+}
+function defaultDraft(meta) {
+  switch (meta?.kind) {
+    case "boolean":
+      return false;
+    case "number":
+      return meta.min ?? 0;
+    case "select":
+      return (meta.options ?? [])[0] ?? "";
+    case "json":
+      return meta.valueType === "array" ? "[]" : "{}";
+    default:
+      return "";
+  }
+}
+function derivedGroupOf(entry) {
+  const key = String(entry?.key ?? "");
+  if (key.startsWith("process.")) {
+    const rest = key.slice("process.".length);
+    const head = rest.split(/[.:]/)[0];
+    return "process:" + head;
+  }
+  const dot = key.indexOf(".");
+  return dot > 0 ? key.slice(0, dot) : "общие";
+}
+var DERIVED_GROUP_TITLES = Object.freeze({
+  "process:pool": "Пул (производное)",
+  "process:liteWork": "Lite-поток (производное)",
+  "process:journalKb": "Журналы",
+  "process:lint": "Качество: lint",
+  "process:dep": "Качество: зависимости",
+  "process:dup": "Качество: дубли",
+  "process:coverage-front": "Покрытие фронта",
+  "process:coverage-back": "Покрытие бэка",
+  "process:bundle": "Бандл",
+  "process:gates": "Ворота процесса",
+  "process:practices": "Практики",
+  "process:verdictN": "Гипотезы",
+  "process:deadlineRounds": "Гипотезы",
+  "process:staleAfter": "Гипотезы",
+  board: "Доска",
+  migration: "Миграция",
+  access: "Доступ",
+  role: "Роли и Соул",
+  secret: "Секреты"
+});
+function derivedGroupTitle(id) {
+  return DERIVED_GROUP_TITLES[id] ?? id.replace(/^process:/, "");
+}
+
+// client-src/screens/settings.jsx
+var ROLES = Object.freeze([
+  Object.freeze({ id: "coder", name: "Кодер", icon: "i-cpu" }),
+  Object.freeze({ id: "reviewer", name: "Ревьюер", icon: "i-eye" }),
+  Object.freeze({ id: "tester", name: "Тестировщик", icon: "i-shield" }),
+  Object.freeze({ id: "orchestrator", name: "Оркестратор", icon: "i-user" })
+]);
+var SECTIONS = Object.freeze([
+  Object.freeze({ id: "models", nav: "Модели и лимиты", icon: "i-cpu", title: "Модели и лимиты", description: "Пул воркеров, лимиты и политика ревью. Ручные настройки сверху, производные значения - ниже." }),
+  Object.freeze({ id: "board", nav: "Доска", icon: "i-board", title: "Доска", description: "Поведение доски и отображение в панели. Устаревшие ключи - в свёрнутом разделе." }),
+  Object.freeze({ id: "automation", nav: "Автоматизация", icon: "i-bolt", title: "Автоматизация", description: "Права, lite-поток, бриф, тик и согласования владельца." }),
+  Object.freeze({ id: "release", nav: "Релиз и проверки", icon: "i-flag", title: "Релиз и проверки", description: "Ветки, проверки, пуш и мерж, ворота процесса." }),
+  Object.freeze({ id: "flow", nav: "Флоу и типы", icon: "i-layers", title: "Флоу и типы", description: "Ручной режим флоу и типы карточек; пресеты - только если заданы." }),
+  Object.freeze({ id: "experiments", nav: "Эксперименты", icon: "i-activity", title: "Эксперименты", description: "Параметры экспериментальной петли, жизненный цикл улучшений и журнал." }),
+  Object.freeze({ id: "access", nav: "Доступ", icon: "i-key", title: "Доступ", description: "Git-токен и доступ к данным: секреты показываются флагом, служебные ключи - только просмотр." }),
+  Object.freeze({ id: "notifications", nav: "Уведомления", icon: "i-bell", title: "Уведомления", description: "Каналы уведомлений: в текущей версии все ключи устарели и показаны только для старых БД." }),
+  Object.freeze({ id: "data", nav: "Данные", icon: "i-database", title: "Данные", description: "Хранилище, журналы процесса и маркер миграции доски." }),
+  Object.freeze({ id: "all", nav: "Все настройки", icon: "i-sliders", title: "Все настройки", description: "Полный реестр: ручные сверху, справочные и устаревшие ниже; поиск и фильтр по уровню." }),
+  Object.freeze({ id: "soul", nav: "Роли и Соул", icon: "i-user", title: "Роли и Соул", description: "Соул владельца, вставки оркестратора и история версий." })
+]);
+var PATH_BY_SECTION = Object.freeze(Object.fromEntries(SECTIONS.map((section) => [
+  section.id,
+  section.id === "models" ? "/settings/models" : "/settings/" + section.id
+])));
+var SUBROUTES = Object.freeze([
+  ...SECTIONS.map((section) => Object.freeze({ path: PATH_BY_SECTION[section.id], label: section.nav })),
+  Object.freeze({ path: "/settings/soul/history", label: "История версий" }),
+  Object.freeze({ path: "/sidebar", label: "Все настройки в боковой панели" })
+]);
 function isPlainObject2(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -10148,8 +10483,9 @@ function stableJson(value) {
 }
 function initialDraft(meta, entry) {
   if (meta.kind === "secret") return "";
-  if (meta.kind === "json") return JSON.stringify(entry.value, null, 2);
   if (meta.kind === "readonly") return "";
+  if (entry.value === void 0) return defaultDraft(meta);
+  if (meta.kind === "json") return JSON.stringify(entry.value, null, 2);
   return entry.value;
 }
 function fieldView(entry, drafts) {
@@ -10493,10 +10829,11 @@ function useSoul(transport, role) {
 function NotConnected3({ what }) {
   return /* @__PURE__ */ import_react18.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", what);
 }
-function Switch({ checked, onChange, label: label3, disabled }) {
+function Switch({ id, checked, onChange, label: label3, disabled }) {
   return /* @__PURE__ */ import_react18.default.createElement("label", { className: "switch" }, /* @__PURE__ */ import_react18.default.createElement(
     "input",
     {
+      id,
       type: "checkbox",
       checked: checked === true,
       disabled,
@@ -10589,32 +10926,32 @@ var LIST_SPECS = Object.freeze({
     addLabel: "Добавить модель",
     empty: { model: "", count: 1, maxWorkers: 1, supportsImages: false },
     columns: [
-      { key: "model", label: "Модель", type: "text" },
-      { key: "supportsImages", label: "Картинки", type: "switch" },
-      { key: "count", label: "Слотов", type: "number", min: 0, max: 32 },
-      { key: "maxWorkers", label: "maxWorkers", type: "number", min: 0, max: 64 }
+      { key: "model", label: "Модель", type: "text", width: "minmax(140px, 1fr)" },
+      { key: "supportsImages", label: "Картинки", type: "switch", width: "72px" },
+      { key: "count", label: "Слотов", type: "number", min: 0, max: 32, width: "72px" },
+      { key: "maxWorkers", label: "maxWorkers", type: "number", min: 0, max: 64, width: "88px" }
     ]
   },
   "release.checks": {
     addLabel: "Добавить проверку",
     empty: { name: "", command: "", required: true, timeoutMin: 5, when: "pre-push" },
     columns: [
-      { key: "required", label: "Обяз.", type: "switch" },
-      { key: "name", label: "Проверка", type: "text" },
-      { key: "command", label: "Команда", type: "text" },
-      { key: "timeoutMin", label: "Таймаут", type: "number", min: 1, max: 120 },
-      { key: "when", label: "when", type: "select", options: ["pre-push", "post-merge"] }
+      { key: "required", label: "Обяз.", type: "switch", width: "64px" },
+      { key: "name", label: "Проверка", type: "text", width: "minmax(110px, 0.9fr)" },
+      { key: "command", label: "Команда", type: "text", width: "minmax(150px, 1.4fr)" },
+      { key: "timeoutMin", label: "Таймаут", type: "number", min: 1, max: 120, width: "80px" },
+      { key: "when", label: "when", type: "select", options: ["pre-push", "post-merge"], width: "110px" }
     ]
   },
   "flow.types": {
     addLabel: "Добавить тип",
     empty: { name: "", color: "#93C5FD", preset: "standard", testing: false, needsImages: false },
     columns: [
-      { key: "name", label: "Тип", type: "text" },
-      { key: "color", label: "Цвет", type: "color" },
-      { key: "preset", label: "Пресет", type: "text" },
-      { key: "testing", label: "Testing", type: "switch" },
-      { key: "needsImages", label: "Картинки", type: "switch" }
+      { key: "name", label: "Тип", type: "text", width: "minmax(120px, 1fr)" },
+      { key: "color", label: "Цвет", type: "color", width: "48px" },
+      { key: "preset", label: "Пресет", type: "text", width: "minmax(100px, 0.8fr)" },
+      { key: "testing", label: "Testing", type: "switch", width: "64px" },
+      { key: "needsImages", label: "Картинки", type: "switch", width: "72px" }
     ]
   }
 });
@@ -10634,7 +10971,8 @@ function ListCell({ column, value, label: label3, onChange }) {
 function ListEditor({ keyName, spec, value, onChange }) {
   const rows = Array.isArray(value) ? value : [];
   const patch = (index, column, next) => onChange(rows.map((row, i) => i === index ? { ...row, [column]: next } : row));
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-models" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-model-row set-model-head" }, spec.columns.map((column) => /* @__PURE__ */ import_react18.default.createElement("span", { key: column.key }, column.label)), /* @__PURE__ */ import_react18.default.createElement("span", null)), rows.length === 0 ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "field-hint" }, "Список пуст.") : null, rows.map((row, index) => /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-model-row", key: index, "data-row": index }, spec.columns.map((column) => /* @__PURE__ */ import_react18.default.createElement(
+  const grid = { gridTemplateColumns: spec.columns.map((column) => column.width ?? "minmax(80px, 1fr)").join(" ") + " 28px" };
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-models" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-model-row set-model-head", style: grid }, spec.columns.map((column) => /* @__PURE__ */ import_react18.default.createElement("span", { key: column.key }, column.label)), /* @__PURE__ */ import_react18.default.createElement("span", null)), rows.length === 0 ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "field-hint" }, "Список пуст.") : null, rows.map((row, index) => /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-model-row", key: index, "data-row": index, style: grid }, spec.columns.map((column) => /* @__PURE__ */ import_react18.default.createElement(
     ListCell,
     {
       key: column.key,
@@ -10646,37 +10984,56 @@ function ListEditor({ keyName, spec, value, onChange }) {
   )), /* @__PURE__ */ import_react18.default.createElement("button", { className: "btn-icon", type: "button", "aria-label": "Удалить строку " + (index + 1), onClick: () => onChange(rows.filter((_, i) => i !== index)) }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-trash", "aria-hidden": "true" })))), /* @__PURE__ */ import_react18.default.createElement("div", null, /* @__PURE__ */ import_react18.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => onChange([...rows, { ...spec.empty }]) }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), spec.addLabel)));
 }
 var SOURCE_LABELS = Object.freeze({ store: "store", "process-config": "process-config", pool: "pool" });
+function ReadonlyControl({ entry }) {
+  const text = entry.value !== null && typeof entry.value === "object" && !isSecretMark(entry.value) ? JSON.stringify(entry.value, null, 2) : formatSettingValue(entry.value);
+  return text.length > 80 ? /* @__PURE__ */ import_react18.default.createElement("code", { className: "setall-value" }, text) : /* @__PURE__ */ import_react18.default.createElement("span", { className: "tag" }, text);
+}
+function FoldHint({ tier }) {
+  if (tier === "deprecated") {
+    return /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-fold-hint" }, "Значение принимается и валидируется ради старых БД, но код его не читает: менять бессмысленно. Причина у каждой строки.");
+  }
+  if (tier === "derived") {
+    return /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-fold-hint" }, "Это производные значения (считаются из store, файлов процесса и констант) и служебные ключи. Менять их здесь нечем: источник указан в причине у каждой строки.");
+  }
+  return null;
+}
 function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsInstruction, instruction, onInstruction }) {
-  const { entry, meta, draft, dirty } = view;
+  const { entry, meta, draft, dirty, edited } = view;
   const id = "set-" + entry.key.replace(/[^a-z0-9]+/gi, "-");
   const invalid = Boolean(error);
+  const tier = tierOf(entry.key, meta, entry);
+  const tierInfo = TIERS[tier];
+  const canEdit = tier === "manual" || tier === "panel";
+  const lock = readonlyReasonOf(entry.key, meta, entry);
+  const showLock = lock && tier !== "deprecated" && tier !== "alias";
+  const waitingToStart = canEdit && entry.missing === true && !edited;
   let control;
-  if (entry.missing) {
-    return /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-row", "data-setting": entry.key }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-row-head" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-key" }, meta.label ?? entry.key), /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-kind" }, kindLabel(meta.kind))), meta.hint ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-control" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tag" }, "не задано")));
+  if (!canEdit) {
+    control = /* @__PURE__ */ import_react18.default.createElement(ReadonlyControl, { entry });
+  } else if (waitingToStart) {
+    control = /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react18.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => onChange(defaultDraft(meta)) }, "Задать"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-default" }, "не задано · действует значение по умолчанию"));
+  } else {
+    switch (meta.kind) {
+      case "boolean":
+        control = /* @__PURE__ */ import_react18.default.createElement(Switch, { id, checked: draft === true, label: meta.label, onChange });
+        break;
+      case "number":
+        control = /* @__PURE__ */ import_react18.default.createElement(NumberControl, { id, meta: { ...meta, unit: meta.unit ?? unitOf(entry.key) }, draft, invalid, onChange });
+        break;
+      case "select":
+        control = (meta.options ?? []).length <= 3 ? /* @__PURE__ */ import_react18.default.createElement(Seg, { label: meta.label, value: String(draft), options: meta.options ?? [], labels: meta.labels, onChange }) : /* @__PURE__ */ import_react18.default.createElement(SelectControl, { id, meta, draft, invalid, onChange });
+        break;
+      case "secret":
+        control = /* @__PURE__ */ import_react18.default.createElement(SecretControl, { id, entry, draft, invalid, onChange });
+        break;
+      case "json":
+        control = LIST_SPECS[entry.key] && Array.isArray(entry.value) ? /* @__PURE__ */ import_react18.default.createElement(ListEditor, { keyName: entry.key, spec: LIST_SPECS[entry.key], value: draft, onChange }) : /* @__PURE__ */ import_react18.default.createElement(JsonControl, { id, meta, draft, invalid, onChange });
+        break;
+      default:
+        control = /* @__PURE__ */ import_react18.default.createElement(TextControl, { id, draft, invalid, onChange });
+    }
   }
-  switch (meta.kind) {
-    case "boolean":
-      control = /* @__PURE__ */ import_react18.default.createElement(Switch, { checked: draft === true, label: meta.label, onChange });
-      break;
-    case "number":
-      control = /* @__PURE__ */ import_react18.default.createElement(NumberControl, { id, meta: { ...meta, unit: meta.unit ?? unitOf(entry.key) }, draft, invalid, onChange });
-      break;
-    case "select":
-      control = (meta.options ?? []).length <= 3 ? /* @__PURE__ */ import_react18.default.createElement(Seg, { label: meta.label, value: String(draft), options: meta.options ?? [], labels: meta.labels, onChange }) : /* @__PURE__ */ import_react18.default.createElement(SelectControl, { id, meta, draft, invalid, onChange });
-      break;
-    case "secret":
-      control = /* @__PURE__ */ import_react18.default.createElement(SecretControl, { id, entry, draft, invalid, onChange });
-      break;
-    case "readonly":
-      control = /* @__PURE__ */ import_react18.default.createElement("span", { className: "tag" }, formatSettingValue(entry.value));
-      break;
-    case "json":
-      control = LIST_SPECS[entry.key] && Array.isArray(entry.value) ? /* @__PURE__ */ import_react18.default.createElement(ListEditor, { keyName: entry.key, spec: LIST_SPECS[entry.key], value: draft, onChange }) : /* @__PURE__ */ import_react18.default.createElement(JsonControl, { id, meta, draft, invalid, onChange });
-      break;
-    default:
-      control = /* @__PURE__ */ import_react18.default.createElement(TextControl, { id, draft, invalid, onChange });
-  }
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-row" + (error ? " has-error" : ""), "data-setting": entry.key }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-row-head" }, /* @__PURE__ */ import_react18.default.createElement("label", { className: "setall-key", id: id + "-label", htmlFor: id }, meta.label ?? entry.key), /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-kind" }, kindLabel(meta.kind), meta.unknown ? " · вне реестра" : "", entry.source && entry.source !== "store" ? " · " + (SOURCE_LABELS[entry.source] ?? entry.source) : "")), meta.label && meta.label !== entry.key ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-desc set-mono" }, entry.key) : null, meta.hint ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-control" }, control), error ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, needsInstruction ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react18.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("article", { className: "setall-row is-" + tier + (error ? " has-error" : ""), "data-setting": entry.key, "data-tier": tier }, /* @__PURE__ */ import_react18.default.createElement("header", { className: "setall-row-head" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-heading" }, canEdit ? /* @__PURE__ */ import_react18.default.createElement("label", { className: "setall-key", id: id + "-label", htmlFor: id }, meta.label ?? entry.key) : /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-key" }, meta.label ?? entry.key), meta.label && meta.label !== entry.key ? /* @__PURE__ */ import_react18.default.createElement("code", { className: "setall-code" }, entry.key) : null), /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-badges" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-badge is-" + tier }, tierInfo.badge), /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-badge" }, kindLabel(meta.kind), meta.unknown ? " · вне реестра" : ""), entry.source && entry.source !== "store" ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-badge is-source" }, SOURCE_LABELS[entry.source] ?? entry.source) : null)), meta.hint ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react18.default.createElement("dl", { className: "setall-facts" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-fact" }, /* @__PURE__ */ import_react18.default.createElement("dt", null, "Диапазон"), /* @__PURE__ */ import_react18.default.createElement("dd", null, describeRange(meta))), /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-fact" }, /* @__PURE__ */ import_react18.default.createElement("dt", null, "Что изменится"), /* @__PURE__ */ import_react18.default.createElement("dd", null, describeEffect(entry.key, meta, entry))), /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-fact" }, /* @__PURE__ */ import_react18.default.createElement("dt", null, "Кто читает"), /* @__PURE__ */ import_react18.default.createElement("dd", { className: "set-mono" }, describeConsumer(entry.key, entry)))), entry.effective ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-effective" }, "Сейчас действует: ", /* @__PURE__ */ import_react18.default.createElement("code", null, formatSettingValue(entry.effective.value)), /* @__PURE__ */ import_react18.default.createElement("span", null, " · ", SOURCE_LABELS[entry.effective.source] ?? entry.effective.source)) : null, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-control" }, control), showLock ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-lock" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), lock) : null, error ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, needsInstruction ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react18.default.createElement(
     "input",
     {
       className: "input",
@@ -10690,16 +11047,17 @@ function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsIns
 }
 var GROUPS = Object.freeze({
   models: [
-    { title: "Пул воркеров", keys: ["pool.models", "pool.branch", "pool.slotSemantics"] },
-    { title: "Лимиты", keys: ["review.wipLimit", "agents.maxSessionMinutes", "agents.maxContextTokens", "agents.maxWorkersWarn", "agents.stalePingMin", "agents.stallMin", "agent.reuse"] }
+    { title: "Пул воркеров", keys: ["pool.models", "pool.branch", "pool.slotSemantics", "pool.worktreePolicy", "pool.midSessionChange", "pool.ciReserve"] },
+    { title: "Лимиты воркеров", keys: ["workers.processWipLimit", "workers.reviewWipLimit", "workers.reviewFirst", "agents.maxSessionMinutes", "agents.maxContextTokens", "agents.maxWorkersWarn", "agents.stalePingMin", "agents.stallMin", "agent.reuse"] },
+    { title: "Политика ревью", keys: ["pool.reviewRequiredForUi", "pool.uiCardsOnlyForImageModels", "pool.reviewMinPriority", "pool.reviewMinLines", "pool.deliverySince", "pool.reviewSince"] },
+    { title: "Согласование пула", keys: ["pool.approvedBy", "pool.date"] }
   ],
   access: [
-    { title: "Секреты", keys: ["git.token", "secretKeySource"] },
-    { title: "Data-интерфейс", keys: ["access.dataAuth", "access.tokenHash"] }
+    { title: "Секреты", keys: ["git.token"] },
+    { title: "Data-интерфейс", keys: ["access.dataAuth"] }
   ],
   board: [
-    { title: "Поведение доски", keys: ["board.mode", "board.intakeOpen", "board.stop", "board.doneLimit", "board.archiveAfterDays"] },
-    { title: "Вид", keys: ["board.theme", "board.density"] }
+    { title: "Поведение доски", keys: ["board.mode", "board.intakeOpen", "board.stop"] }
   ],
   flow: [
     { title: "Флоу", keys: ["flow.manualMode", "flow.presets"] },
@@ -10708,22 +11066,24 @@ var GROUPS = Object.freeze({
   release: [
     { title: "Ветки", keys: ["release.sourceBranch", "release.branchPattern", "release.targetBranch"] },
     { title: "Проверки", keys: ["release.checks", "release.ciTimeoutMin", "integrate.preCheck"] },
-    { title: "Пуш и мерж", keys: ["release.pushBy", "release.gitProvider", "release.autoPush", "release.autoMergePr", "release.blockRemindMin"] }
+    { title: "Пуш и мерж", keys: ["release.pushBy", "release.gitProvider", "release.autoMergePr", "release.blockRemindMin"] },
+    { title: "Ворота и запреты", keys: ["gates.forbidBypass", "gates.unpushedMainMinutes"] }
   ],
   automation: [
-    { title: "Что делает оркестратор", keys: ["automation.autoRetry", "automation.failoverModels", "automation.sandboxWrite", "automation.agentCannotChangeSettings", "automation.leadCanChangeSettings", "automation.errorBudgetWindowCards", "automation.errorBudgetMaxRedPct"] },
-    { title: "Тик и ожидания", keys: ["tick.intervalSec", "suspended.remindMin", "prev.waitRemindMin", "orchestration.singleOrchestrator"] },
-    { title: "Срезы и брифы", keys: ["stages.required", "slice.maxFiles", "retry.backoff", "brief.injectLimit", "worktree.syncBeforeCommit", "agentCannotChangeSettings"] }
-  ],
-  notifications: [
-    { title: "Каналы", keys: ["notifications.events", "notifications.sound", "notifications.volume"] }
+    { title: "Права и безопасность", keys: ["automation.agentCannotChangeSettings", "automation.leadCanChangeSettings"] },
+    { title: "Оркестратор", keys: ["automation.failoverModels", "automation.errorBudgetWindowCards", "automation.errorBudgetMaxRedPct"] },
+    { title: "Тик и ожидания", keys: ["tick.intervalSec", "suspended.remindMin"] },
+    { title: "Lite-поток", keys: ["liteWork.enabled", "liteWork.nonUiOnly", "liteWork.maxFiles", "liteWork.maxLines"] },
+    { title: "Бриф и инжект", keys: ["brief.injectKb", "brief.injectBlocks", "retry.backoff"] },
+    { title: "Согласования владельца", keys: ["ownerApprovals.enabled", "ownerApprovals.by", "ownerApprovals.since", "ownerApprovals.quote", "ownerApprovals.maxAgeHours"] }
   ],
   experiments: [
-    { title: "Параметры", keys: ["experiments.maxConcurrent", "experiments.nStopCards", "experiments.nStopEvents", "experiments.killCriterion", "experiments.calibrationWindow", "experiments.painWeights"] }
+    { title: "Параметры", keys: ["experiments.nStopCards", "experiments.nStopEvents", "experiments.calibrationWindow", "experiments.painWeights"] },
+    { title: "Жизненный цикл улучшений", keys: ["improvements.injectLimit", "improvements.openWindowHours", "improvements.effectWindowDays", "improvements.minSamples"] }
   ],
   data: [
-    { title: "Хранилище", keys: ["storage.maxDbBytes", "storage.backupKeep", "storage.eventsDays", "storage.measurementDays", "storage.retentionDays", "storage.pruneToMb"] },
-    { title: "Миграция доски в store", keys: ["migration.complete", "migration.at", "migration.counts"] }
+    { title: "Хранилище", keys: ["storage.backupKeep", "storage.retentionDays"] },
+    { title: "Журналы процесса", keys: ["journals.metrics", "journals.retro", "journals.cycle", "journals.raw", "journals.archive"] }
   ]
 });
 function groupsOf(sectionId, entries) {
@@ -10732,7 +11092,7 @@ function groupsOf(sectionId, entries) {
   const used = new Set(explicit.flatMap((group) => group.keys));
   const groups = explicit.map((group) => ({ title: group.title, entries: group.keys.filter((key) => present.has(key)).map((key) => entries.find((entry) => entry.key === key)) })).filter((group) => group.entries.length > 0);
   const rest = entries.filter((entry) => !used.has(entry.key) && settingMeta(entry.key, entry.value, entry).section === sectionId).sort((left, right) => left.key.localeCompare(right.key));
-  if (rest.length) groups.push({ title: "Прочее", entries: rest });
+  if (rest.length) groups.push({ title: rest.length === entries.length ? "Настройки раздела" : "Прочее", entries: rest });
   return groups;
 }
 function matchesSettingQuery(entry, query) {
@@ -10758,15 +11118,39 @@ function SettingRows({ entries, model }) {
     }
   )));
 }
+function TierSummary({ manual, derived, deprecated }) {
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-tier-summary", "aria-label": "Состав раздела" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "set-tier-chip is-manual" }, /* @__PURE__ */ import_react18.default.createElement("b", null, manual), " ручных"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "set-tier-chip" }, /* @__PURE__ */ import_react18.default.createElement("b", null, derived), " только просмотр"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "set-tier-chip is-muted" }, /* @__PURE__ */ import_react18.default.createElement("b", null, deprecated), " устарело"));
+}
+function SettingFold({ tier, entries, model }) {
+  const [open, setOpen] = (0, import_react19.useState)(tier === "derived");
+  const groups = (0, import_react19.useMemo)(() => {
+    const map = /* @__PURE__ */ new Map();
+    for (const entry of entries) {
+      const id = derivedGroupOf(entry);
+      if (!map.has(id)) map.set(id, []);
+      map.get(id).push(entry);
+    }
+    return [...map.entries()].map(([id, list]) => ({ id, title: derivedGroupTitle(id), entries: list }));
+  }, [entries]);
+  if (!entries.length) return null;
+  const info = TIERS[tier];
+  return /* @__PURE__ */ import_react18.default.createElement("section", { className: "setall-fold is-" + tier + (open ? " is-open" : "") }, /* @__PURE__ */ import_react18.default.createElement("button", { className: "setall-fold-summary", type: "button", "aria-expanded": open, onClick: () => setOpen((value) => !value) }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-fold-title" }, info.title), /* @__PURE__ */ import_react18.default.createElement("span", { className: "count-chip" }, entries.length), /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-fold-note" }, info.note), /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-chev-down setall-fold-chev", "aria-hidden": "true" })), open ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-fold-body" }, /* @__PURE__ */ import_react18.default.createElement(FoldHint, { tier }), groups.map((group) => /* @__PURE__ */ import_react18.default.createElement("section", { className: "setall-subgroup", key: group.id, "aria-label": group.title }, /* @__PURE__ */ import_react18.default.createElement("h4", { className: "setall-subgroup-title" }, group.title, /* @__PURE__ */ import_react18.default.createElement("span", { className: "count-chip" }, group.entries.length)), /* @__PURE__ */ import_react18.default.createElement(SettingRows, { entries: group.entries, model })))) : null);
+}
 function Pane({ section, model, extra }) {
-  const groups = groupsOf(section.id, model.entries);
-  return /* @__PURE__ */ import_react18.default.createElement("section", { className: "set-pane", "data-pane": section.id, "aria-label": section.title }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react18.default.createElement("h2", null, section.title), /* @__PURE__ */ import_react18.default.createElement("p", null, section.description)), groups.map((group) => /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-group", key: group.title }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "flow-subhead" }, /* @__PURE__ */ import_react18.default.createElement("h3", null, group.title), /* @__PURE__ */ import_react18.default.createElement("span", null, group.entries.length)), /* @__PURE__ */ import_react18.default.createElement(SettingRows, { entries: group.entries, model }))), groups.length === 0 ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-empty" }, "В этом разделе нет настроек: реестр не отдал ни одного ключа.") : null, extra);
+  const parts = (0, import_react19.useMemo)(() => partitionEntries(model.entries), [model.entries]);
+  const sectionOf = (entry) => (settingMeta(entry.key, entry.value, entry).section ?? "all") === section.id;
+  const manual = [...parts.manual, ...parts.panel].filter(sectionOf);
+  const extraKeys = section.id === "board" ? /* @__PURE__ */ new Set(["board.columns"]) : null;
+  const derived = [...parts.alias, ...parts.derived].filter(sectionOf).filter((entry) => !extraKeys?.has(entry.key));
+  const deprecated = parts.deprecated.filter(sectionOf);
+  const groups = groupsOf(section.id, manual);
+  return /* @__PURE__ */ import_react18.default.createElement("section", { className: "set-pane", "data-pane": section.id, "aria-label": section.title }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react18.default.createElement("h2", null, section.title), /* @__PURE__ */ import_react18.default.createElement("p", null, section.description), /* @__PURE__ */ import_react18.default.createElement(TierSummary, { manual: manual.length, derived: derived.length, deprecated: deprecated.length })), groups.map((group) => /* @__PURE__ */ import_react18.default.createElement("div", { className: "set-group", key: group.title }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "flow-subhead" }, /* @__PURE__ */ import_react18.default.createElement("h3", null, group.title), /* @__PURE__ */ import_react18.default.createElement("span", null, group.entries.length)), /* @__PURE__ */ import_react18.default.createElement(SettingRows, { entries: group.entries, model }))), manual.length === 0 ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-empty" }, "Ручных настроек в разделе нет: ниже только просмотр.") : null, extra, /* @__PURE__ */ import_react18.default.createElement(SettingFold, { tier: "derived", entries: derived, model }), /* @__PURE__ */ import_react18.default.createElement(SettingFold, { tier: "deprecated", entries: deprecated, model }));
 }
 function ModelsExtra({ model }) {
   const view = model.views.get("pool.models");
   const rows = Array.isArray(view?.draft) ? view.draft : [];
   const slots = rows.reduce((sum, row) => sum + (Number(row?.count) || 0), 0);
-  const processWip = model.views.get("process.processWipLimit")?.entry.value;
+  const processWip = model.views.get("workers.processWipLimit")?.entry.value;
   const wip = typeof processWip === "number" ? processWip : slots;
   return /* @__PURE__ */ import_react18.default.createElement(import_react18.default.Fragment, null, /* @__PURE__ */ import_react18.default.createElement("div", { className: "models-summary" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "models-summary-label" }, "Слотов в пуле"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "models-summary-value" }, slots), /* @__PURE__ */ import_react18.default.createElement("span", { className: "models-summary-note" }, "порог WIP ", wip)), /* @__PURE__ */ import_react18.default.createElement("div", { className: "dsh-catalog" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "dsh-catalog-head" }, /* @__PURE__ */ import_react18.default.createElement("span", null, "Доступно в профиле DSH"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react18.default.createElement(NotConnected3, { what: "каталог моделей профиля DSH: панель не читает файл профиля" })));
 }
@@ -10774,12 +11158,6 @@ function BoardExtra({ model }) {
   const columns = model.views.get("board.columns")?.entry.value;
   const rows = Array.isArray(columns) ? columns : [];
   return /* @__PURE__ */ import_react18.default.createElement("div", { className: "col-settings" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "col-settings-head", "aria-hidden": "true" }, /* @__PURE__ */ import_react18.default.createElement("span", null, "Колонка"), /* @__PURE__ */ import_react18.default.createElement("span", null, "id"), /* @__PURE__ */ import_react18.default.createElement("span", null, "WIP-лимит")), rows.length === 0 ? /* @__PURE__ */ import_react18.default.createElement(NotConnected3, { what: "WIP-лимиты колонок: колонки не пришли в реестре" }) : rows.map((column) => /* @__PURE__ */ import_react18.default.createElement("div", { className: "col-settings-row", key: column.id }, /* @__PURE__ */ import_react18.default.createElement("span", null, column.title ?? column.id), /* @__PURE__ */ import_react18.default.createElement("span", { className: "col-id" }, column.id), /* @__PURE__ */ import_react18.default.createElement("input", { className: "input", type: "number", value: column.wipLimit ?? 0, readOnly: true, "aria-label": "WIP-лимит колонки " + column.id }))));
-}
-function FlowExtra({ model }) {
-  const view = model.views.get("flow.presets");
-  const presets = Array.isArray(view?.draft) ? view.draft : [];
-  if (presets.length === 0) return null;
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "flow-presets" }, presets.map((preset, index) => /* @__PURE__ */ import_react18.default.createElement("article", { className: "flow-preset", key: String(preset?.name ?? index) }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "flow-preset-head" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "flow-preset-title" }, String(preset?.name ?? "пресет " + (index + 1))), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react18.default.createElement("div", { className: "flow-stages" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "flow-stage" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "flow-stage-meta" }, "этапов: ", Array.isArray(preset?.stages) ? preset.stages.length : 0))))));
 }
 function ExperimentsExtra({ transport }) {
   const [state, setState] = (0, import_react19.useState)({ status: "loading" });
@@ -10821,8 +11199,6 @@ function extraOf(sectionId, model, transport) {
       return /* @__PURE__ */ import_react18.default.createElement(Component5, null);
     case "board":
       return /* @__PURE__ */ import_react18.default.createElement(BoardExtra, { model });
-    case "flow":
-      return /* @__PURE__ */ import_react18.default.createElement(FlowExtra, { model });
     case "experiments":
       return /* @__PURE__ */ import_react18.default.createElement(ExperimentsExtra, { transport });
     case "data":
@@ -10831,11 +11207,39 @@ function extraOf(sectionId, model, transport) {
       return null;
   }
 }
+var ALL_FILTERS = Object.freeze([
+  Object.freeze({ id: "all", label: "Все" }),
+  Object.freeze({ id: "manual", label: "Ручные" }),
+  Object.freeze({ id: "derived", label: "Справочные" }),
+  Object.freeze({ id: "deprecated", label: "Устаревшие" })
+]);
+function matchesTierFilter(tier, filter) {
+  if (filter === "all") return true;
+  if (filter === "manual") return tier === "manual" || tier === "panel";
+  if (filter === "derived") return tier === "derived" || tier === "alias";
+  return tier === "deprecated";
+}
 function AllRegistry({ model, compact = false }) {
   const [query, setQuery] = (0, import_react19.useState)("");
-  const visible = (0, import_react19.useMemo)(() => model.entries.filter((entry) => matchesSettingQuery(entry, query)), [model.entries, query]);
-  const groups = (0, import_react19.useMemo)(() => groupSettings(visible), [visible]);
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall" + (compact ? " setall-compact" : ""), "aria-label": "Все настройки" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-head" }, /* @__PURE__ */ import_react18.default.createElement("h2", null, "Все настройки"), /* @__PURE__ */ import_react18.default.createElement("p", null, "Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом.")), /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-toolbar" }, /* @__PURE__ */ import_react18.default.createElement(
+  const [filter, setFilter] = (0, import_react19.useState)("all");
+  const parts = (0, import_react19.useMemo)(() => partitionEntries(model.entries), [model.entries]);
+  const tierByKey = (0, import_react19.useMemo)(() => {
+    const map = /* @__PURE__ */ new Map();
+    for (const tier of TIER_ORDER) for (const entry of parts[tier]) map.set(entry.key, tier);
+    return map;
+  }, [parts]);
+  const counts = {
+    all: tierByKey.size,
+    manual: parts.manual.length + parts.panel.length,
+    derived: parts.alias.length + parts.derived.length,
+    deprecated: parts.deprecated.length
+  };
+  const visible = (0, import_react19.useMemo)(() => model.entries.filter((entry) => tierByKey.has(entry.key)).filter((entry) => matchesSettingQuery(entry, query)).filter((entry) => matchesTierFilter(tierByKey.get(entry.key), filter)).sort((left, right) => TIER_ORDER.indexOf(tierByKey.get(left.key)) - TIER_ORDER.indexOf(tierByKey.get(right.key)) || left.key.localeCompare(right.key)), [filter, model.entries, query, tierByKey]);
+  const groups = (0, import_react19.useMemo)(() => groupSettings(visible).sort((left, right) => {
+    const best = (group) => Math.min(...group.entries.map((entry) => TIER_ORDER.indexOf(tierByKey.get(entry.key))));
+    return best(left) - best(right) || left.prefix.localeCompare(right.prefix);
+  }), [tierByKey, visible]);
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall" + (compact ? " setall-compact" : ""), "aria-label": "Все настройки" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-head" }, /* @__PURE__ */ import_react18.default.createElement("h2", null, "Все настройки"), /* @__PURE__ */ import_react18.default.createElement("p", null, "Полный реестр: ручные сверху, справочные и устаревшие ниже. Секреты показываются флагом.")), /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-toolbar" }, /* @__PURE__ */ import_react18.default.createElement(
     "input",
     {
       className: "input setall-search",
@@ -10845,7 +11249,18 @@ function AllRegistry({ model, compact = false }) {
       value: query,
       onChange: (event) => setQuery(event.target.value)
     }
-  ), /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-count", role: "status" }, model.entries.length ? visible.length + " из " + model.entries.length : "…")), /* @__PURE__ */ import_react18.default.createElement(NotConnected3, { what: "health-check реестра и перенос настроек файлом: у панели нет этих роутов" }), groups.length === 0 ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-empty" }, "Ничего не найдено", query.trim() ? " по «" + query.trim() + "»" : "", ".") : groups.map((group) => /* @__PURE__ */ import_react18.default.createElement("section", { className: "setall-group", "aria-label": "Группа " + group.prefix, key: group.prefix }, /* @__PURE__ */ import_react18.default.createElement("h3", { className: "setall-group-title" }, group.prefix, /* @__PURE__ */ import_react18.default.createElement("span", { className: "count-chip" }, group.entries.length)), group.entries.map((entry) => /* @__PURE__ */ import_react18.default.createElement(
+  ), /* @__PURE__ */ import_react18.default.createElement("span", { className: "setall-count", role: "status" }, counts.all ? visible.length + " из " + counts.all : "…")), /* @__PURE__ */ import_react18.default.createElement("div", { className: "setall-filters", role: "group", "aria-label": "Фильтр по уровню настройки" }, ALL_FILTERS.map((item) => /* @__PURE__ */ import_react18.default.createElement(
+    "button",
+    {
+      key: item.id,
+      className: "setall-filter" + (filter === item.id ? " is-active" : ""),
+      type: "button",
+      "aria-pressed": filter === item.id,
+      onClick: () => setFilter(item.id)
+    },
+    item.label,
+    /* @__PURE__ */ import_react18.default.createElement("span", { className: "count-chip" }, counts[item.id])
+  ))), /* @__PURE__ */ import_react18.default.createElement(NotConnected3, { what: "health-check реестра и перенос настроек файлом: у панели нет этих роутов" }), groups.length === 0 ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "setall-empty" }, "Ничего не найдено", query.trim() ? " по «" + query.trim() + "»" : "", ".") : groups.map((group) => /* @__PURE__ */ import_react18.default.createElement("section", { className: "setall-group", "aria-label": "Группа " + group.prefix, key: group.prefix }, /* @__PURE__ */ import_react18.default.createElement("h3", { className: "setall-group-title" }, group.prefix, /* @__PURE__ */ import_react18.default.createElement("span", { className: "count-chip" }, group.entries.length)), group.entries.map((entry) => /* @__PURE__ */ import_react18.default.createElement(
     SettingBlock,
     {
       key: entry.key,
