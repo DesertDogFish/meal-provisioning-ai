@@ -24,7 +24,7 @@
  */
 import { FAIL_EVENT, RETURN_EVENT, needsOwner, nextState } from '../flow-engine/engine.mjs';
 import {
-  ACTORS, FLOW_EVENT, STATUS_EVENT, evaluateChecks, flowForCard, restoreState,
+  ACTORS, FLOW_EVENT, STATUS_EVENT, evaluateChecks, flowForCard, restoreState, slotReleasePatch,
 } from '../flow-runner.mjs';
 import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
 import { appendManualOverride, canOverridePrev, hasPrevOverride } from '../services/manual-override.mjs';
@@ -150,12 +150,18 @@ export function createFlowTools({
         reason: 'флоу: ' + from + ' → ' + to, actor, agent, rulesVersion, ts,
       });
     }
-    if (flow.stages[to].final) {
+    const final = Boolean(flow.stages[to].final);
+    // k6019: уход из In Progress освобождает слот пула так же, как card_move (k6005).
+    const release = final ? null : slotReleasePatch(store, fromColumn, toColumn);
+    if (final) {
       closeCardMeasurements(store, card.id, ts);
       store.cards.update(card.id, {
         status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
       });
       closeOpenMeasurements(card.id, ts);
+    } else if (release) {
+      store.cards.update(card.id, release);
+      closeCardMeasurements(store, card.id, ts);
     } else {
       store.cards.update(card.id, { status: 'waiting', statusReason: null, blockedReason: null });
     }
@@ -168,9 +174,15 @@ export function createFlowTools({
       rulesVersion,
       payload: { from, to, event, decision: decision ?? null, actor, preset: flow.id },
     });
-    if (flow.stages[to].final) {
+    if (final) {
       store.events.append({
         kind: 'done', ts, cardId: card.id, actor, agent, rulesVersion, payload: {},
+      });
+    }
+    if (release && card.status !== release.status) {
+      store.events.append({
+        kind: STATUS_EVENT, ts, cardId: card.id, actor, agent, rulesVersion,
+        payload: { from: card.status, to: release.status, reason: null },
       });
     }
     // k6004: override после column_enter - spawn учитывает его до следующего входа в колонку.

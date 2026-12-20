@@ -18,6 +18,7 @@ import {
 import { applyManualMode, preset } from './flow-engine/presets.mjs';
 import { presetNameFor, withFlowDefaults } from './flow-engine/flow-defaults.mjs';
 import { attributionContext, effectiveSettings } from './experiments/effective-settings.mjs';
+import { LEGACY_COLUMN_IDS } from './store/db.mjs';
 import { EVENT_ACTORS } from './store/events.mjs';
 
 /** Решения на owner-этапе: вперёд / назад / пометка blocked. */
@@ -311,6 +312,31 @@ function closeOpenMeasurements(store, cardId, ts) {
   }
 }
 
+/** Смысл колонки: семантический id (§6.2, легаси c1..c4) или человеческий заголовок. */
+const IN_PROGRESS_TITLES = new Set(['in progress', 'doing', 'в работе']);
+const TRIAGE_TITLES = new Set(['triage']);
+const columnTitle = (value) => String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const columnIs = (column, semanticId, titles) => Boolean(column)
+  && ((LEGACY_COLUMN_IDS[column.id] ?? column.id) === semanticId || titles.has(columnTitle(column.title)));
+
+/**
+ * k6019: слот пула после ухода из In Progress на не-финальный этап освобождается так же,
+ * как у card_move (k6005): агент и модель сняты, в Triage карточка подвешена, иначе ждёт.
+ * null - занятость не меняется (колонка та же или осталась In Progress).
+ */
+export function slotReleasePatch(store, fromColumnId, toColumnId) {
+  const from = store.columns?.get?.(fromColumnId) ?? { id: fromColumnId };
+  const to = store.columns?.get?.(toColumnId) ?? { id: toColumnId };
+  if (!columnIs(from, 'in_progress', IN_PROGRESS_TITLES) || columnIs(to, 'in_progress', IN_PROGRESS_TITLES)) return null;
+  return {
+    status: columnIs(to, 'triage', TRIAGE_TITLES) ? 'suspended' : 'waiting',
+    statusReason: null,
+    blockedReason: null,
+    currentAgent: null,
+    currentModel: null,
+  };
+}
+
 /** Запись перехода одной транзакцией: колонка + status + пара колонок + flow_transition. */
 function persistTransition(store, { card, state, next, flow, actor, event, decision, checks, lastTransitionId, attribution }) {
   const fromColumn = card.columnId;
@@ -324,12 +350,18 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
         store.cards.move(card.id, toColumn);
         store.events.columnMove({ cardId: card.id, from: fromColumn, to: toColumn, reason, actor, ts, ...attribution });
       }
-      if (flow.stages[next.stage].final) {
+      const final = Boolean(flow.stages[next.stage].final);
+      // k6019: уход из In Progress освобождает слот пула так же, как card_move (k6005).
+      const release = final ? null : slotReleasePatch(store, fromColumn, toColumn);
+      if (final) {
         store.cards.update(card.id, {
           status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
         });
         closeOpenMeasurements(store, card.id, ts);
         store.events.append({ kind: 'done', ts, cardId: card.id, actor, ...attribution, payload: {} });
+      } else if (release) {
+        store.cards.update(card.id, release);
+        closeOpenMeasurements(store, card.id, ts);
       } else {
         store.cards.update(card.id, { status: 'waiting', statusReason: null, blockedReason: null });
       }
@@ -341,6 +373,12 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
         ...attribution,
         payload: { from: state.stage, to: next.stage, event: event ?? null, decision: decision ?? null, actor, preset: flow.id },
       });
+      if (release && card.status !== release.status) {
+        store.events.append({
+          kind: STATUS_EVENT, ts, cardId: card.id, actor, ...attribution,
+          payload: { from: card.status, to: release.status, reason: null },
+        });
+      }
       return {
         ok: true, moved: true, state: next, from: state.stage, to: next.stage,
         column: { from: fromColumn, to: toColumn }, checks,
@@ -486,11 +524,16 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
     execute: () => {
       store.cards.move(cardId, toColumn);
       store.events.columnMove({ cardId, from: card.columnId, to: toColumn, reason, actor, ts, ...attribution });
+      // k6019: ручной перенос из In Progress освобождает слот так же, как card_move (k6005).
+      const release = toColumn === 'done' ? null : slotReleasePatch(store, card.columnId, toColumn);
       if (toColumn === 'done') {
         store.cards.complete(cardId, ts);
         store.cards.update(cardId, { statusReason: null, blockedReason: null, currentAgent: null, currentModel: null });
         closeOpenMeasurements(store, cardId, ts);
         store.events.append({ kind: 'done', ts, cardId, actor, ...attribution, payload: {} });
+      } else if (release) {
+        store.cards.update(cardId, release);
+        closeOpenMeasurements(store, cardId, ts);
       } else {
         store.cards.update(cardId, { status: 'waiting', statusReason: null, blockedReason: null, doneAt: null });
       }
@@ -502,6 +545,12 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
         ...attribution,
         payload: { from: state.stage, to: toColumn, stage: target, event: MANUAL_MOVE, decision: null, actor, reason, preset: flow.id },
       });
+      if (release && card.status !== release.status) {
+        store.events.append({
+          kind: STATUS_EVENT, ts, cardId, actor, ...attribution,
+          payload: { from: card.status, to: release.status, reason: null },
+        });
+      }
       return { ok: true, moved: true, from: state.stage, to: target, column: { from: card.columnId, to: toColumn } };
     },
   });
