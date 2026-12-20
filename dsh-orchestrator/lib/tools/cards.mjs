@@ -9,6 +9,7 @@
  */
 import { isSecretSetting } from '../store/settings.mjs';
 import { deprecatedSettingReason } from '../store/settings-audit.mjs';
+import { presetNameFor } from '../flow-engine/flow-defaults.mjs';
 import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
 
 /** Акторы записи (O.2): владелец, оркестратор, агент потока, система. */
@@ -618,6 +619,7 @@ export function createCardTools({
       // Реплей (§O.7) видит ручной перенос как flow_transition с event=manual_move и to=колонка.
       append(EVENT_KIND.flowTransition, id, {
         from: card.columnId, to: target.id, event: 'manual_move', reason: text, actor,
+        preset: presetNameFor(card, store.settings.all()),
       }, { ts });
       // k5907: закрытие карточки фиксируется событием done (цепочка событий полная, без обходов).
       if (isDoneColumn(target)) append(EVENT_KIND.done, id, {}, { ts });

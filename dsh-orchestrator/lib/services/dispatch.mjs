@@ -13,6 +13,7 @@ import path from 'node:path';
 import { readBoardSourceSafe } from '../guard/lib/board-source.mjs';
 import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision, leaseArgs, timerStartArgs, timerStartNeeded } from '../process/dispatch.mjs';
 import { readMetricsRawJournal } from '../guard/lib/metrics-raw.mjs';
+import { presetNameFor } from '../flow-engine/flow-defaults.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { openStore } from '../store/index.mjs';
 import { readMigrationMarker } from '../store/settings.mjs';
@@ -74,7 +75,10 @@ function ensureCardInProgress(card) {
         kind: 'flow_transition',
         cardId: card,
         actor: 'system',
-        payload: { from: current.columnId, to: 'in_progress', event: 'manual_move', decision: null, reason: 'dispatch', actor: 'system' },
+        payload: {
+          from: current.columnId, to: 'in_progress', event: 'manual_move', decision: null, reason: 'dispatch', actor: 'system',
+          preset: presetNameFor(current, store.settings.all()),
+        },
       });
     });
     return { moved: true, reason: '', from: current.columnId };

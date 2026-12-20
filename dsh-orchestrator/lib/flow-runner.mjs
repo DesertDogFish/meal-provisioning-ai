@@ -15,8 +15,8 @@
 import {
   DEFAULT_EVENT, FAIL_EVENT, RETURN_EVENT, needsOwner, nextState, stageByColumn,
 } from './flow-engine/engine.mjs';
-import { PRESET_NAMES, applyManualMode, preset } from './flow-engine/presets.mjs';
-import { withFlowDefaults } from './flow-engine/flow-defaults.mjs';
+import { applyManualMode, preset } from './flow-engine/presets.mjs';
+import { presetNameFor, withFlowDefaults } from './flow-engine/flow-defaults.mjs';
 import { attributionContext, effectiveSettings } from './experiments/effective-settings.mjs';
 import { EVENT_ACTORS } from './store/events.mjs';
 
@@ -28,8 +28,6 @@ export const FLOW_EVENT = 'flow_transition';
 export const MANUAL_MOVE = 'manual_move';
 /** Боковое состояние карточки: status_change (O.2). */
 export const STATUS_EVENT = 'status_change';
-/** Пресет по умолчанию: тип карточки не назван или не найден в flow.types[]. */
-export const DEFAULT_PRESET = 'standard';
 /** Акторы записи (§6.1, O.2) - тот же перечень, что у журнала событий. */
 export const ACTORS = EVENT_ACTORS;
 
@@ -70,12 +68,6 @@ function effectiveFor(store, card, { settings, manualMode } = {}) {
   };
 }
 
-/** Тип карточки из flow.types[]: null - типа нет, действует пресет по умолчанию. */
-function typeEntry(map, card) {
-  const types = Array.isArray(map['flow.types']) ? map['flow.types'] : [];
-  return types.find((type) => type && type.name === card?.type) ?? null;
-}
-
 /**
  * Флоу карточки: пресет типа из flow.types[] (реестр пресетов - flow.presets[]),
  * деградация full → standard при testing=false (O.3), затем трансформация manualMode.
@@ -85,11 +77,8 @@ function typeEntry(map, card) {
  */
 export function flowForCard(card, settings = {}, manualMode) {
   const map = withFlowDefaults(settingsMap(settings));
-  const type = typeEntry(map, card);
-  const named = PRESET_NAMES.includes(type?.preset) ? type.preset : DEFAULT_PRESET;
-  const name = named === 'full' && type?.testing === false ? 'standard' : named;
   const mode = manualMode ?? map['flow.manualMode'];
-  return applyManualMode(preset(name), mode === true);
+  return applyManualMode(preset(presetNameFor(card, map)), mode === true);
 }
 
 /** Журнал флоу карточки, свежие события первыми. */
@@ -350,7 +339,7 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
         cardId: card.id,
         actor,
         ...attribution,
-        payload: { from: state.stage, to: next.stage, event: event ?? null, decision: decision ?? null, actor },
+        payload: { from: state.stage, to: next.stage, event: event ?? null, decision: decision ?? null, actor, preset: flow.id },
       });
       return {
         ok: true, moved: true, state: next, from: state.stage, to: next.stage,
@@ -511,7 +500,7 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
         cardId,
         actor,
         ...attribution,
-        payload: { from: state.stage, to: toColumn, stage: target, event: MANUAL_MOVE, decision: null, actor, reason },
+        payload: { from: state.stage, to: toColumn, stage: target, event: MANUAL_MOVE, decision: null, actor, reason, preset: flow.id },
       });
       return { ok: true, moved: true, from: state.stage, to: target, column: { from: card.columnId, to: toColumn } };
     },

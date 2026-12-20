@@ -1,33 +1,31 @@
-// k2159: режим карточки - micro только явным маркером, миграция и крупное - full.
+// k2159/k6000: режим карточки - пресет её типа, без текста label/note.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { mentionedFiles, modeOfCard } from './flow-mode.mjs';
 
-const card = (over) => ({ id: 'k1', title: '', note: '', label: '', ...over });
+const card = (over) => ({ id: 'k1', title: '', note: '', type: null, ...over });
 
-describe('flow-mode: micro-режим (k2159)', () => {
-  it('micro проходит: 1-2 файла без миграций', () => {
-    const c = card({ title: 'правка', note: 'меняем src/utils/a.ts и scripts/b.mjs' });
-    assert.equal(mentionedFiles(c.note).length, 2);
-    assert.equal(modeOfCard(c), 'full');
-    assert.equal(modeOfCard(card({ title: 'правка [micro]', note: 'src/utils/a.ts scripts/b.mjs' })), 'micro');
+describe('flow-mode: режим = пресет типа карточки (k6000)', () => {
+  it('тип выбирает режим: bug - quick, docs - lite, feat - full, process - standard', () => {
+    assert.equal(modeOfCard(card({ type: 'bug' })), 'quick');
+    assert.equal(modeOfCard(card({ type: 'docs' })), 'lite');
+    assert.equal(modeOfCard(card({ type: 'feat' })), 'full');
+    assert.equal(modeOfCard(card({ type: 'process' })), 'standard');
   });
 
-  it('отказ: 3 файла - full', () => {
-    assert.equal(modeOfCard(card({ title: 'правка', note: 'src/a.ts src/b.ts src/c.ts' })), 'full');
+  it('текст title/note и label не участвуют: type=bug без слова «баг» остаётся quick', () => {
+    assert.equal(modeOfCard(card({ type: 'bug', title: 'кнопка не отвечает', note: 'src/a.ts' })), 'quick');
+    assert.equal(modeOfCard(card({ type: 'docs', title: 'баг: не работает', label: 'bug' })), 'lite');
   });
 
-  it('отказ: миграция - full', () => {
-    assert.equal(modeOfCard(card({ title: 'правка', note: 'меняем src/a.ts, нужна миграция V63__x.sql' })), 'full');
+  it('неизвестный или отсутствующий тип - standard (пресет по умолчанию)', () => {
+    assert.equal(modeOfCard(card({ type: 'nope' })), 'standard');
+    assert.equal(modeOfCard(card({})), 'standard');
+    assert.equal(modeOfCard(null), 'standard');
   });
 
-  it('баг остаётся quick, косметика - lite', () => {
-    assert.equal(modeOfCard(card({ title: 'баг: теряется отметка', note: 'src/a.ts', label: 'bug' })), 'quick');
-    assert.equal(modeOfCard(card({ title: 'отступ у кнопки', note: 'src/a.ts' })), 'lite');
-  });
-
-  it('без файлов micro не включается', () => {
-    assert.equal(modeOfCard(card({ title: 'что-то сделать' })), 'full');
+  it('mentionedFiles остаётся помощником для текста карточки', () => {
+    assert.equal(mentionedFiles('src/a.ts scripts/b.mjs').length, 2);
   });
 });

@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 
 import {
   DEFAULT_FLOW_PRESETS, DEFAULT_FLOW_TYPES, FLOW_PRESETS_SETTING, FLOW_TYPES_SETTING,
-  isFlowSettingFilled, seedFlowSettings, withFlowDefaults,
+  isFlowSettingFilled, presetNameFor, seedFlowSettings, withFlowDefaults,
 } from './flow-defaults.mjs';
 import { PRESET_NAMES, preset } from './presets.mjs';
 import { validateFlow } from './validate.mjs';
@@ -28,12 +28,13 @@ describe('DEFAULT_FLOW_TYPES: тип карточки -> пресет', () => {
     }
   });
 
-  it('feat идёт полным циклом с testing, баг и процесс - standard, мелочь - lite', () => {
+  it('feat идёт полным циклом с testing, баг - quick, процесс - standard, мелочь - lite', () => {
     assert.deepEqual(
       [typeEntry('feat').preset, typeEntry('feat').testing],
       ['full', true],
     );
-    for (const name of ['bug', 'process', 'tech', 'test']) assert.equal(typeEntry(name).preset, 'standard', name);
+    assert.equal(typeEntry('bug').preset, 'quick');
+    for (const name of ['process', 'tech', 'test']) assert.equal(typeEntry(name).preset, 'standard', name);
     for (const name of ['docs', 'ci', 'chore']) assert.equal(typeEntry(name).preset, 'lite', name);
   });
 
@@ -41,10 +42,18 @@ describe('DEFAULT_FLOW_TYPES: тип карточки -> пресет', () => {
     const flow = flowForCard({ type: 'feat' }, {});
     assert.equal(flow.id, 'full');
     assert.ok(flow.stages.testing, 'у full есть testing');
-    assert.equal(flowForCard({ type: 'bug' }, {}).id, 'standard');
+    assert.equal(flowForCard({ type: 'bug' }, {}).id, 'quick');
     assert.equal(flowForCard({ type: 'docs' }, {}).id, 'lite');
     assert.equal(flowForCard({ type: 'unknown' }, {}).id, 'standard');
     assert.equal(flowForCard(null, {}).id, 'standard');
+  });
+
+  it('режим выбирается по типу: текст title/note/label не участвует', () => {
+    assert.equal(presetNameFor({ type: 'bug', title: 'мелочь', label: 'lite' }, {}), 'quick');
+    assert.equal(presetNameFor({ type: 'docs', title: 'баг: не работает', note: 'src/a.ts' }, {}), 'lite');
+    assert.equal(presetNameFor({ type: 'process', title: 'баг' }, {}), 'standard');
+    assert.equal(presetNameFor({ type: 'feat', title: 'миграция денег' }, {}), 'full');
+    assert.equal(presetNameFor(null, {}), 'standard');
   });
 
   it('записанный список владельца сильнее дефолта целиком', () => {

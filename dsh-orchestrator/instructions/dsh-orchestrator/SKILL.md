@@ -107,11 +107,12 @@ whenToUse: The user says "режим оркестратора", asks to take the
    первая, обычно Triage). Описание, цель, критерий и числа живут в самой карточке (note и
    комментарии); если проект ведёт файл задачи, его путь указан в note. Доска — store, не JSON.
 2. **Флоу карточки** ведут `flow_event` и `card_move` - оба штатные (k5907): пресеты
-   lite/standard/full повторяют фактический цикл `Todo → In Progress → Review → Done`
-   (full добавляет testing), переходы по фактам `start` / `accept` / `return`, проверки
-   базовых этапов пусты. Тип карточки выбирает пресет; дефолты пакета (k5990): feat - full с
-   testing, bug/process/tech/test - standard, docs/ci/chore - lite, пустой `flow.types`
-   равен дефолту (`dsh-orchestrator/lib/flow-engine/flow-defaults.mjs`). На owner-этапе
+   lite/quick/standard/full повторяют фактический цикл `Todo → In Progress → Review → Done`
+   (quick и lite без review, standard с review, full добавляет testing), переходы по фактам `start` / `accept` /
+   `return`, проверки базовых этапов пусты. Тип карточки выбирает пресет (текст названия не
+   участвует, k6000), переход пишет пресет в `flow_transition.preset`; дефолты пакета (k5990):
+   feat - full с testing, bug - quick, process/tech/test - standard, docs/ci/chore - lite,
+   пустой `flow.types` равен дефолту (`dsh-orchestrator/lib/flow-engine/flow-defaults.mjs`). На owner-этапе
    (`flow.manualMode=true`) решает оркестратор или владелец; на auto (`accept` без decision,
    `return`) переход идёт сразу, без обязательных
    `ready_for_accept`/плана. Каждый перенос пишет `manual_move`/`flow_transition` и пару

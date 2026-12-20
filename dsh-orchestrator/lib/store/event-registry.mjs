@@ -78,6 +78,8 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     // вне O.2: cards.mjs move пишет причину переноса, flow-runner - целевой этап.
     reason: opt('textOrNull'),
     stage: opt('text'),
+    // k6000: режим карточки на момент перехода (flow.id): lite | quick | standard | full.
+    preset: opt('text'),
   }),
   column_leave: contract(true, {
     from: req('text'),

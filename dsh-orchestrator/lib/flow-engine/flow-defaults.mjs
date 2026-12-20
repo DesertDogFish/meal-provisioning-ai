@@ -9,8 +9,9 @@
  *
  * Дефолты - данные, а не ветвление: тип -> пресет, testing - допустимость этапа testing
  * (полный пресет деградирует до standard при testing=false, O.3). Крупные и рисковые
- * работы (feat) идут полным циклом с testing, баг и процессная правка - standard,
- * мелочь (docs/ci/chore) - lite.
+ * работы (feat) идут полным циклом с testing, мелкий баг - quick (короткий путь без
+ * ревью), процессная и техническая правка - standard, мелочь (docs/ci/chore) - lite.
+ * Тип карточки выбирает режим: текст title/note и label в выборе не участвуют.
  */
 import { PRESET_NAMES, preset } from './presets.mjs';
 
@@ -25,7 +26,7 @@ export const FLOW_TYPES_SETTING = 'flow.types';
  */
 export const DEFAULT_FLOW_TYPES = Object.freeze([
   Object.freeze({ name: 'feat', color: '#86EFAC', preset: 'full', testing: true, needsImages: false }),
-  Object.freeze({ name: 'bug', color: '#FCA5A5', preset: 'standard', testing: false, needsImages: false }),
+  Object.freeze({ name: 'bug', color: '#FCA5A5', preset: 'quick', testing: false, needsImages: false }),
   Object.freeze({ name: 'process', color: '#93C5FD', preset: 'standard', testing: false, needsImages: false }),
   Object.freeze({ name: 'docs', color: '#D1D5DB', preset: 'lite', testing: false, needsImages: false }),
   Object.freeze({ name: 'ci', color: '#FDBA74', preset: 'lite', testing: false, needsImages: false }),
@@ -33,6 +34,9 @@ export const DEFAULT_FLOW_TYPES = Object.freeze([
   Object.freeze({ name: 'chore', color: '#FDE68A', preset: 'lite', testing: false, needsImages: false }),
   Object.freeze({ name: 'test', color: '#A7F3D0', preset: 'standard', testing: false, needsImages: false }),
 ]);
+
+/** Пресет по умолчанию: тип карточки не назван или не найден в flow.types[]. */
+export const DEFAULT_FLOW_PRESET = 'standard';
 
 /**
  * Дефолтный реестр пресетов для панели: разрешённые этапы из presets.mjs.
@@ -66,6 +70,19 @@ export function withFlowDefaults(settings = {}) {
     if (!isFlowSettingFilled(result[key])) result[key] = value;
   }
   return result;
+}
+
+/**
+ * Режим карточки (имя пресета) по настройкам: тип × деградация full → standard при
+ * testing=false. Единственный вход - card.type из flow.types[]; текст title/note и label
+ * не участвуют. Значение пишется в события флоу (flow_transition.preset).
+ */
+export function presetNameFor(card, settings = {}) {
+  const map = withFlowDefaults(settings ?? {});
+  const type = (Array.isArray(map[FLOW_TYPES_SETTING]) ? map[FLOW_TYPES_SETTING] : [])
+    .find((entry) => entry && entry.name === card?.type) ?? null;
+  const named = PRESET_NAMES.includes(type?.preset) ? type.preset : DEFAULT_FLOW_PRESET;
+  return named === 'full' && type?.testing === false ? 'standard' : named;
 }
 
 /**

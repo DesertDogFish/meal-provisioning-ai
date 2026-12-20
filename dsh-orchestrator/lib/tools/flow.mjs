@@ -163,7 +163,7 @@ export function createFlowTools({
       actor,
       agent,
       rulesVersion,
-      payload: { from, to, event, decision: decision ?? null, actor },
+      payload: { from, to, event, decision: decision ?? null, actor, preset: flow.id },
     });
     if (flow.stages[to].final) {
       store.events.append({

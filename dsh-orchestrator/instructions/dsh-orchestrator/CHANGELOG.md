@@ -10,6 +10,12 @@
 
 ### Added
 
+- k6000: режимы флоу различимы и реально работают. Новый пресет `quick` (todo → coding →
+  done, без review/testing) для мелкого бага; дефолт типа `bug` переведён с `standard`
+  на `quick`. `flow_transition.preset` фиксирует режим карточки в каждом переходе
+  (flow_event, ручной перенос, spawn/dispatch). Выбор режима - только по `card.type` из
+  `flow.types[]` (`presetNameFor`), текст названия и label не участвуют; micro убран из
+  legacy CLI и документации. Тесты: flow-engine, flow-defaults, flow-runner, tools/flow, flow-mode.
 - k6009: ошибочный вердикт ревью исправляется штатно: `store.reviews.correct(eventId, {commitRef})`
   и `remove(eventId)` меняют/удаляют строку журнала `review_verdict` по id события, событие аудита
   `review_row_changed` (before/after) пишется той же транзакцией, чужие вердикты не меняются.

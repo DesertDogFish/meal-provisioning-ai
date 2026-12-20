@@ -31,10 +31,12 @@ Todo по приоритету. Лимит In Progress — размер пула
 ## 2. Флоу
 
 Флоу доски двигает `flow_event` (пресет карточки: owner-этап — `decision` от оркестратора,
-auto-этап — по checks) и `card_move` (ручной перенос). Режим выбирается по карточке:
-- `lite` / `quick` / `micro` — плана нет, сразу код (micro: короткий цикл + замер + ретро;
-  quick: RED→GREEN);
-- `full` — план:
+auto-этап — по checks) и `card_move` (ручной перенос). Режим = пресет карточки из
+`flow.types[]` по её типу (текст названия не участвует), переход несёт его в
+`flow_transition.preset`:
+- `lite` / `quick` — короткий путь без этапа review (quick: мелкий баг, RED→GREEN);
+- `standard` — с этапом review;
+- `full` — с review и testing, плюс план:
   1. план пишется в карточку (`card_comment`) по требованиям флоу;
   2. апрув плана даёт ОРКЕСТРАТОР (`flow_event` с `decision: true`; не владелец);
   3. возврат плана — `decision: false`.
