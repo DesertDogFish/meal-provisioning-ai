@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Проверка и установка режима оркестратора.
 //
-//   node skills/dsh-orchestrator/scripts/check.mjs
-//   node skills/dsh-orchestrator/scripts/check.mjs --install .dsh/skills/dsh-orchestrator --dry-run
-//   node skills/dsh-orchestrator/scripts/check.mjs --install .dsh/skills/dsh-orchestrator [--force]
+//   node dsh-orchestrator/instructions/dsh-orchestrator/scripts/check.mjs
+//   node dsh-orchestrator/instructions/dsh-orchestrator/scripts/check.mjs --install <каталог скилов DSH>/dsh-orchestrator --dry-run
+//   node dsh-orchestrator/instructions/dsh-orchestrator/scripts/check.mjs --install <каталог скилов DSH>/dsh-orchestrator [--force]
 //
 // Проверяет: frontmatter SKILL.md, наличие файлов из таблицы «Что читать дальше»,
 // базовые 12 + новые практики (13–25) со статусами, структуру preset/cordis.patch.yml
-// (не полноценный YAML-парсер).
+// (не полноценный YAML-парсер), гигиену инструкций (без продуктовой раскладки project scripts/skills/tasks).
 // --install копирует только SKILL.md, references/ и scripts/ (preset ставится отдельно).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,7 +51,6 @@ if (fm) {
 }
 
 // ссылки на файлы этого бандла из таблицы «Что читать дальше» и раздела установки
-// (scripts/*.mjs в тексте — скрипты ПРОЕКТА, а не бандла, их здесь не проверяем)
 const linked = [...skill.matchAll(/`((?:references\/[^`]+|INSTALL\.md))`/g)].map((m) => m[1]);
 const missing = [...new Set(linked)].filter((p) => !fs.existsSync(path.join(ROOT, p)));
 if (missing.length) bad('SKILL.md ссылается на отсутствующие файлы: ' + missing.join(', '));
@@ -72,15 +71,15 @@ else {
     if (!/## Не переносится \(с причиной\)|## Не переносится/.test(text)) bad('practices.md: есть частичные/неперенесённые практики, но нет раздела причин');
     else ok('практики 1-25 со статусами; причин для ' + partial.join(', '));
   } else ok('все 25 практик перенесены (12 базовых + 13 новых)');
-  if (!/docs\/practices\.md/.test(text)) bad('practices.md: не упомянут циклический файл практик docs/practices.md');
-  if (!/theories\.jsonl/.test(text)) bad('practices.md: не упомянут реестр теорий tasks/theories.jsonl');
+  if (!/журнал практик/i.test(text)) bad('practices.md: не упомянут журнал практик проекта');
+  if (!/теор/i.test(text)) bad('practices.md: не упомянуты теории');
 }
 if (!/## Новые практики/.test(skill)) bad('SKILL.md: нет раздела «Новые практики»');
 if (!/## PTC-режим/.test(skill)) bad('SKILL.md: нет раздела «PTC-режим»');
 for (const [file, markers] of [
-  ['references/gates.md', ['process-config.json', 'local-queue', 'ci-reserve', 'review-checkout', 'worktree', 'closing-iteration']],
-  ['references/iteration.md', ['review-checkout', 'spawn-ack', 'worktree.mjs sync', 'closing-iteration', 'ci-status']],
-  ['references/session-start.md', ['process-settings.mjs', 'local-queue', 'review-checkout', 'worktree']],
+  ['references/gates.md', ['guard_check', 'local-queue', 'ci-reserve', 'worktree', 'closing-iteration', 'setting_show']],
+  ['references/iteration.md', ['flow_event', 'spawn_request', 'finalize_slice', 'review_verdict', 'iteration_close', 'worktree_sync']],
+  ['references/session-start.md', ['orchestrator_status', 'guard_check', 'pool_show', 'setting_show', 'tick_report']],
   ['references/ptc.md', ['run_code', 'Promise.all', 'ops_edit_file', 'timeoutMs', 'ops_discover_tools']],
   ['references/estimation.md', ['C1', 'C5', 'P50', 'P80', 'MedAPE', 'bias', 'LOO', 'бэктест']],
 ]) {
@@ -91,6 +90,50 @@ for (const [file, markers] of [
   if (miss.length) bad(file + ': не упомянуты ' + miss.join(', '));
   else ok(file + ': актуальные маркеры на месте');
 }
+
+// ------------------------------------------------------------------ гигиена инструкций
+// Инструкции бандла не ссылаются на продуктовую раскладку (project scripts/*.mjs, skills/,
+// tasks/, tmp/) и не хардкодят имя проекта: только инструменты плагина, пути бандла и его store.
+// Разрешены собственные пути бандла (scripts/check.mjs) и его рантайм-контракт
+// (tmp/parked/, tmp/handover-<card>.md, .dsh/orchestrator.db, .dsh/attachments, .dsh/backups).
+const docFiles = [];
+const walkDocs = (dir) => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkDocs(full);
+    else if (entry.name.endsWith('.md')) docFiles.push(full);
+  }
+};
+for (const entry of ['SKILL.md', 'README.md', 'INSTALL.md', 'ARCHITECTURE.md', 'CHANGELOG.md']) {
+  const p = path.join(ROOT, entry);
+  if (fs.existsSync(p)) docFiles.push(p);
+}
+for (const dir of ['docs', 'references']) {
+  const p = path.join(ROOT, dir);
+  if (fs.existsSync(p)) walkDocs(p);
+}
+const productPathRules = [
+  [/meal-provisioning/i, 'имя продукта в инструкции'],
+  [/\bAGENTS\.md\b/, 'проектный AGENTS.md'],
+  [/process-config\.json/, 'проектный файл конфигурации процесса'],
+  [/(?<![\w-])skills\//, 'продуктовый каталог skills/'],
+  [/(?<![\w-])tasks\//, 'продуктовый каталог tasks/'],
+  [/(?<![\w-])scripts\/(?!check\.mjs)/, 'продуктовые scripts/*.mjs'],
+  [/(?<![\w-])tmp\/(?!parked\/|handover-<card>\.md)/, 'продуктовый каталог tmp/'],
+];
+let hygieneHits = 0;
+for (const file of docFiles) {
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  lines.forEach((line, index) => {
+    for (const [re, why] of productPathRules) {
+      if (re.test(line)) {
+        hygieneHits += 1;
+        bad(path.relative(ROOT, file).replaceAll('\\', '/') + ':' + (index + 1) + ': ' + why);
+      }
+    }
+  });
+}
+if (!hygieneHits) ok('инструкции без продуктовой раскладки (' + docFiles.length + ' доков)');
 
 // ------------------------------------------------------------------ preset
 // В бандле package.json и cordis.patch.yml лежат в корне пакета, а SKILL.md — в instructions/.

@@ -8,7 +8,7 @@
 - В пресете включён `tool-executor-ptc`: **напрямую вызывается только `run_code`**.
   Остальные инструменты — сгенерированные SDK-биндинги внутри программы:
   `await tools.<имя>(args)`; для имён с дефисом — доступ по строке: `tools["имя"]` вызывается с теми же `args`.
-- Прямой вызов любого другого инструмента (`kanban_get`, `ops_bash`, `read`, `subagent` и т.п.)
+- Прямой вызов любого другого инструмента (`card_find`, `ops_bash`, `read`, `subagent` и т.п.)
   даёт `UNKNOWN_TOOL` до политики. Это не «инструмент пропал» — его надо звать из `run_code`.
 - Точный список имён и сигнатур — блок SDK в системном промпте текущего шага. Он зависит от
   пресета: в `ops-ptc`/ops-режимах это `ops_*`, в оркестраторском стандартном составе —
@@ -16,13 +16,13 @@
   **Не хардкодь имя наугад**; shell-биндинг бери тот, что есть в SDK (`ops_bash` или `pwsh`/`bash`).
 - `run_code` принимает `{ code, description, timeoutMs?, sandbox_permissions?, justification? }`.
   В danger-full-access `sandbox_permissions`/`justification` не передавай.
-- Правила процесса (dispatch, spawn-guard, таймер, замер, approval владельца) PTC не отменяет:
+- Правила процесса (запуск потока, замер, approval владельца) PTC не отменяет:
   PTC меняет только способ вызова инструмента.
 
 ## Когда PTC реально быстрее и экономит токены
 
 - **Несколько независимых read-only проверок** — один `run_code` с `Promise.all`:
-  доска + `guard-api` + `drift` + `process-settings` + `git status/log`; чтение нескольких файлов;
+  доска + `guard_check` + `setting_show` + `git status/log`; чтение нескольких файлов;
   карточка + журналы + гипотезы. Наружу вернуть только сводку/числа/нужные строки, а не полотно.
 - **Механическая обработка многих результатов** — цикл внутри программы (прочитать N файлов,
   посчитать, собрать findings), наружу — `count`, `topN`, список путей.
@@ -38,7 +38,7 @@
 1. **Вывод.** В контекст попадает только то, что ты вернул через `return` или напечатал
    (`console.log`; в REPL/ops-runtime — его output API из инструкций). Промежуточные значения
    вызовов в историю не попадают: не вернул/не напечатал — для тебя этого «нет». Возвращай
-   компактный JSON: числа, пути, статусы, последние N строк; полные логи оставляй в `tmp/`.
+   компактный JSON: числа, пути, статусы, последние N строк; полные логи — в файле проекта, в контекст только сводка.
 2. **Ошибки.** Каждый независимый вызов оборачивай в `try/catch` или общий `Promise.allSettled`,
    чтобы один сбой не ронял остальные. У `ToolCallError` есть `toolName` и `message`; наружу —
    `{ ok: false, tool, error }`. Таймаут, исчерпание лимита вызовов и отмена **не ловятся**:
@@ -65,7 +65,7 @@
    после завершения программы: сначала получи картинку отдельным вызовом, решение принимай на
    следующем шаге.
 9. **`workflow`** — только когда владелец явно просит workflow или большую многoагентную
-   оркестрацию. Обычная итерация — dispatch + `subagent`/`send_message` по правилам проекта.
+   оркестрацию. Обычная итерация — `spawn_request` + `subagent`/`send_message` по правилам проекта.
 
 ## Каркасы
 
@@ -73,9 +73,9 @@
 
 ```ts
 const [board, guard, settings, git] = await Promise.all([
-  tools.kanban_get({}),
-  tools.ops_bash({ description: 'Проверить guard', command: 'node scripts/guard-api.mjs --measure --strict' }),
-  tools.ops_bash({ description: 'Прочитать настройки процесса', command: 'node scripts/process-settings.mjs --json' }),
+  tools.orchestrator_status({}),
+  tools.guard_check({ strict: true }),
+  tools.setting_show({}),
   tools.ops_bash({ description: 'Статус и последние коммиты', command: 'git status --short && git log --oneline -5' }),
 ]);
 // лучше вернуть только нужные поля/хвосты, а не весь вывод
@@ -86,8 +86,8 @@ return { board, guard, settings, git };
 
 ```ts
 const results = await Promise.allSettled([
-  tools.ops_bash({ description: 'Проверить guard', command: 'node scripts/guard-api.mjs --measure --strict' }),
-  tools.ops_bash({ description: 'Показать хвост ретро', command: 'tail -40 tasks/retro-log.md' }),
+  tools.guard_check({ strict: true }),
+  tools.log_tail({ limit: 40 }),
 ]);
 return results.map((r) => r.status === 'fulfilled'
   ? { ok: true, value: r.value }
@@ -99,9 +99,9 @@ return results.map((r) => r.status === 'fulfilled'
 ```ts
 try {
   const receipt = await tools.ops_edit_file({
-    path: 'tasks/example.md',
+    path: 'docs/example.md',
     expectedRevision: '…',
-    edits: [{ oldText: 'Status: TODO', newText: 'Status: IN_PROGRESS' }],
+    edits: [{ oldText: 'черновик', newText: 'готово' }],
   });
   return { ok: true, receipt };
 } catch (e) {
@@ -113,9 +113,9 @@ try {
 
 | Грабля | Что делать |
 |---|---|
-| `ops_edit_file` вернул `ACCESS_DENIED` (`os error 5`) на файле, который writable по ACL, при `danger-full-access`; встречалось в `tasks/` и в worktree, приходилось писать файл целиком | Это баг OPS-плагина/воркера (устаревший индекс/блокировка), а не прав; **не трогать ACL и не ретраить циклом**. Проверь `effectState` (если unknown — сначала убедись, что правка не применилась), затем одна замена: нативный `edit` из SDK (если есть) либо `ops_write_file` полной записью по актуальной ревизии. Запиши путь и ошибку в отчёт/карточку (**k3992**, `tasks/ops-edit-file-access-denied.md`; ранее k1848). Не используй `node:fs`/shell для правки файлов в обход OPS. |
+| `ops_edit_file` вернул `ACCESS_DENIED` (`os error 5`) на файле, который writable по ACL, при `danger-full-access`; встречалось на файлах проекта и в worktree, приходилось писать файл целиком | Это баг OPS-плагина/воркера (устаревший индекс/блокировка), а не прав; **не трогать ACL и не ретраить циклом**. Проверь `effectState` (если unknown — сначала убедись, что правка не применилась), затем одна замена: нативный `edit` из SDK (если есть) либо `ops_write_file` полной записью по актуальной ревизии. Запиши путь и ошибку в отчёт/карточку (**k3992**; ранее k1848). Не используй `node:fs`/shell для правки файлов в обход OPS. |
 | «`tools.ops_xxx` is not a function» | Имя не загружено или отсутствует в этом пресете. Возьми имя из SDK; в ops-пресете загрузи API через `ops_discover_tools` и используй на следующем шаге; не выдумывай имя и не зови напрямую. |
-| Директный вызов `kanban_get`/`ops_bash`/`read` падает `UNKNOWN_TOOL` | В PTC-режиме вызывай ТОЛЬКО `run_code`; внутри — `await tools.<имя>(args)`. |
+| Директный вызов `card_find`/`ops_bash`/`read` падает `UNKNOWN_TOOL` | В PTC-режиме вызывай ТОЛЬКО `run_code`; внутри — `await tools.<имя>(args)`. |
 | Программа «что-то сделала», но ответа нет | Ты не вернул/не напечатал результат. Промежуточные вызовы не видны — верни сводку явно. |
 | Таймаут/лимит вызовов посреди программы | Сократи/раздроби программу, подними `timeoutMs` (≤600000) или запусти команду в фоне; после аборта проверь эффекты и повтори явно. |
 | Изображение осталось невидимым | Оно приходит после завершения `run_code`; вызови визуальный инструмент отдельной программой и смотри на следующем шаге. |
