@@ -8,6 +8,7 @@
  * (у lead/user/system агента нет).
  */
 import { isSecretSetting } from '../store/settings.mjs';
+import { deprecatedSettingReason } from '../store/settings-audit.mjs';
 import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
 
 /** Акторы записи (O.2): владелец, оркестратор, агент потока, система. */
@@ -35,6 +36,7 @@ export const ERROR_CODES = Object.freeze({
   NEEDS_OWNER_INSTRUCTION: 'NEEDS_OWNER_INSTRUCTION',
   UNKNOWN_COLUMN: 'UNKNOWN_COLUMN',
   INVALID_STATUS: 'INVALID_STATUS',
+  INTAKE_CLOSED: 'INTAKE_CLOSED',
 });
 
 /** Виды событий этого слоя: только имена реестра O.2 (Payload-контракты событий). */
@@ -345,6 +347,10 @@ export function createCardTools({
     // Жёсткое требование оценки вне колонки приёма (первой): в неё карточку кладут до разбора,
     // а Todo/Review/In Progress - это уже работа, и без оценки её не с чем сверять (guard).
     const intake = store.columns.list()[0];
+    // k5954: board.intakeOpen=false закрывает приём - новые карточки в первой колонке не создаются.
+    if (intake?.id === target.id && store.settings.get('board.intakeOpen', true) === false) {
+      fail(ERROR_CODES.INTAKE_CLOSED, label + ': приём из Triage закрыт (board.intakeOpen=false) - открой приём или создай карточку вне колонки приёма с оценкой');
+    }
     if (intake?.id !== target.id && estimate.complexity === null && estimate.estimateMin === null) {
       throw new TypeError(label + ': вне колонки приёма «' + intake.title + '» карточка создаётся с оценкой - передай complexity и estimateMinutes');
     }
@@ -440,6 +446,8 @@ export function createCardTools({
       ? null
       : requireText(ownerInstruction, 'settingChange.ownerInstruction');
     assertCanChangeSettings(instruction);
+    const deprecated = deprecatedSettingReason(key);
+    if (deprecated) fail(ERROR_CODES.INVALID_SETTING, 'settingChange: ключ «' + key + '» устарел и не читается: ' + deprecated);
     return store.transaction(() => {
       const old = store.settings.get(key, null);
       let next;

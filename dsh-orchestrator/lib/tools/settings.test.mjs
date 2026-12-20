@@ -167,3 +167,34 @@ describe('setting_change: ручка «без обходов» (k5949)', () => {
     assert.equal(store.settings.get('gates.forbidBypass'), true);
   });
 });
+
+describe('устаревшие настройки (k5954)', () => {
+  it('settingRegistry помечает устаревший ключ readonly и отдаёт причину', () => {
+    store.settings.set('board.theme', 'dark');
+    const byKey = new Map(make('user').settingRegistry().map((entry) => [entry.key, entry]));
+    const theme = byKey.get('board.theme');
+    assert.equal(theme.editable, false);
+    assert.equal(theme.deprecated, true);
+    assert.match(theme.description, /Устарело:/);
+  });
+
+  it('setting_change и setting_propose отклоняют устаревший ключ', () => {
+    store.settings.set('board.theme', 'dark');
+    assert.equal(
+      codeOf(() => make('user').settingChange({ key: 'board.theme', value: 'light' })),
+      ERROR_CODES.INVALID_SETTING,
+    );
+    assert.equal(
+      codeOf(() => make('agent', 'coder-1').settingPropose({ key: 'board.theme', value: 'light' })),
+      ERROR_CODES.INVALID_ARGUMENT,
+    );
+    assert.equal(store.settings.get('board.theme'), 'dark');
+  });
+
+  it('setting_show по ключу показывает deprecated и причину', () => {
+    store.settings.set('board.theme', 'dark');
+    const shown = make('user').settingShow({ key: 'board.theme' });
+    assert.equal(shown.deprecated, true);
+    assert.match(shown.reason, /localStorage/);
+  });
+});

@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 
 import { resolveDbPath } from '../store/db.mjs';
 import { settingsHealth } from '../store/settings.mjs';
+import { deprecatedSettingReason } from '../store/settings-audit.mjs';
 
 const USAGE = `использование:
   node scripts/settings-health.mjs [--json]
@@ -47,7 +48,7 @@ const pad = (text, width) => String(text).padEnd(width);
 function printTable(dbFile, health) {
   const rows = [
     ...health.known.map((key) => ({ key, status: 'ok', detail: '' })),
-    ...health.deprecated.map((key) => ({ key, status: 'deprecated', detail: 'ключ устарел, значение больше не читается' })),
+    ...health.deprecated.map((key) => ({ key, status: 'deprecated', detail: 'устарел: ' + (deprecatedSettingReason(key) ?? 'значение больше не читается') })),
     ...health.unknown.map((item) => ({ key: item.key, status: 'unknown', detail: item.valuePreview })),
     ...health.invalid.map((item) => ({ key: item.key, status: 'invalid', detail: item.error })),
   ].sort((a, b) => a.key.localeCompare(b.key));

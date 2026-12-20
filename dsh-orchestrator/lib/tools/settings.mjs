@@ -12,6 +12,7 @@
  * Секреты (secret.*, git.token, access.tokenHash) наружу не отдаются: только «задан/не задан».
  */
 import { isSecretSetting, settingSchema, validateSetting } from '../store/settings.mjs';
+import { deprecatedSettingReason } from '../store/settings-audit.mjs';
 import {
   BYPASS_ERROR_CODE, FORBID_BYPASS_SETTING, assertBypassAllowed, forbidBypassOf,
 } from '../process/bypass.mjs';
@@ -97,7 +98,7 @@ function settingTypeOf(schema, value) {
 const READONLY_SETTING_KEYS = new Set(['access.tokenHash', 'agentCannotChangeSettings']);
 
 const isReadonlySetting = (key, schema) => schema === null || READONLY_SETTING_KEYS.has(key)
-  || key.startsWith('migration.') || key.startsWith('role.');
+  || key.startsWith('migration.') || key.startsWith('role.') || deprecatedSettingReason(key) !== null;
 
 /**
  * Дерево из плоских ключей: 'board.mode' -> { board: { mode } }.
@@ -164,8 +165,9 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
     requireText(key, 'setting_show.key');
     // Закрытый реестр §O.6: get неизвестного ключа - null, без угадывания.
     if (settingSchema(key) === null) return null;
-    if (isSensitiveSetting(key)) return { key, secret: true, set: Boolean(store.settings.get(key, null)) };
-    return { key, value: store.settings.get(key, null) };
+    const deprecated = deprecatedSettingReason(key);
+    if (isSensitiveSetting(key)) return { key, secret: true, set: Boolean(store.settings.get(key, null)), ...(deprecated ? { deprecated: true } : {}) };
+    return { key, value: store.settings.get(key, null), ...(deprecated ? { deprecated: true, reason: deprecated } : {}) };
   };
 
   /**
@@ -177,6 +179,7 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([key, value]) => {
       const schema = settingSchema(key);
+      const reason = deprecatedSettingReason(key);
       return {
         source: 'store',
         key,
@@ -184,6 +187,7 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
         type: settingTypeOf(schema, value),
         section: sectionOfSettingKey(key),
         editable: !isReadonlySetting(key, schema),
+        ...(reason ? { deprecated: true, description: 'Устарело: ' + reason } : {}),
       };
     });
 
@@ -199,6 +203,8 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
   } = {}) => {
     if (value === undefined) fail(invalid, name + '.value: значение обязательно');
     if (settingSchema(key) === null) fail(unknown, name + ': ключ «' + key + '» вне реестра §O.6');
+    const deprecated = deprecatedSettingReason(key);
+    if (deprecated) fail(invalid, name + ': ключ «' + key + '» устарел и не читается: ' + deprecated);
     try {
       validateSetting(key, value);
     } catch (error) {

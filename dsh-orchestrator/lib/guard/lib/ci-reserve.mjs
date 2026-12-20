@@ -33,8 +33,20 @@ export function parseReserve(text = '') {
   return records;
 }
 
-/** Сколько карточек можно добавить сверх пула: ровно размер пула. */
-export function reserveLimit(pool = {}) {
+/**
+ * k5954: настройка pool.ciReserve -> действующая конфигурация резерва.
+ * enabled=false выключает расширение (лимит 0), journal задаёт путь журнала.
+ */
+export function ciReserveConfig(raw) {
+  const cfg = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const journal = typeof cfg.journal === 'string' && cfg.journal.trim() ? cfg.journal.trim() : CI_RESERVE_FILE;
+  const extra = typeof cfg.extra === 'string' && cfg.extra.trim() ? cfg.extra.trim() : 'pool.size';
+  return { enabled: cfg.enabled !== false, journal, extra };
+}
+
+/** Сколько карточек можно добавить сверх пула: ровно размер пула (0 - резерв выключен). */
+export function reserveLimit(pool = {}, reserve = {}) {
+  if (reserve?.enabled === false) return 0;
   const size = Number(pool?.size);
   return Number.isFinite(size) && size > 0 ? Math.floor(size) : 0;
 }
@@ -44,13 +56,13 @@ export function reserveLimit(pool = {}) {
  * и spawn-guard (старт до этого). Сверх пула можно взять ровно reserveMax карточек:
  * excess > reserveMax - превышение.
  */
-export function poolOverflow({ inProgress = 0, poolSize = 0 } = {}) {
+export function poolOverflow({ inProgress = 0, poolSize = 0, reserve = {} } = {}) {
   const size = Number(poolSize);
   const total = Number(inProgress);
   const base = Number.isFinite(size) && size > 0 ? size : 0;
   const count = Number.isFinite(total) && total > 0 ? total : 0;
   const excess = Math.max(0, count - base);
-  const reserveMax = reserveLimit({ size: base });
+  const reserveMax = reserveLimit({ size: base }, reserve);
   return { excess, reserveMax, over: excess > reserveMax };
 }
 
@@ -65,10 +77,10 @@ export function serializeReserve(records = []) {
 }
 
 /** Проверки журнала для guard: [{rule,text,fix}] */
-export function reserveProblems({ records = [], cards = [], pool = {} } = {}) {
+export function reserveProblems({ records = [], cards = [], pool = {}, reserve = {} } = {}) {
   const problems = [];
   const active = activeReserve(records);
-  const limit = reserveLimit(pool);
+  const limit = reserveLimit(pool, reserve);
   if (active.length > limit) {
     problems.push({ rule: 'CI-резерв', text: `активных CI-резервов ${active.length} > размера пула ${limit}`, fix: 'закрой лишние резервы: node scripts/lib/ci-reserve.mjs close --card <id>' });
   }

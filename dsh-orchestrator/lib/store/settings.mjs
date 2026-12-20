@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { databaseFile, nowIso, stableStringify, withTransaction } from './db.mjs';
+import { DEPRECATED_SETTINGS, deprecatedSettingReason } from './settings-audit.mjs';
 
 export const SECRET_KEY_ENV_VARS = Object.freeze(['DSH_SECRET_KEY', 'ORCH_SECRET_KEY']);
 export const SECRET_FILE_NAME = '.secret';
@@ -170,6 +171,9 @@ const SETTING_SCHEMAS = new Map([
   ['agentCannotChangeSettings', bool()],
 ]);
 
+/** Все точные ключи реестра §6.6 в порядке объявления (для аудита и тестов k5954). */
+export const SETTING_KEYS = Object.freeze([...SETTING_SCHEMAS.keys()]);
+
 /**
  * Ключи процесса (k5877): ровно те настройки, которые переносятся между store и
  * scripts/process-config.json. Список - единственный владелец состава переноса:
@@ -308,12 +312,11 @@ export function settingWarnings(key, value) {
 // --- health-check реестра (k5184) ----------------------------------------
 
 /**
- * Ключи, которые остаются в реестре ради старых БД, но больше не читаются кодом:
- * значение принимается и валидируется, а панель показывает «устарел».
- * agentCannotChangeSettings - легаси-алиас свитча automation.*: role-soul.mjs
- * перешёл на канонический ключ (k4810), старый нужен только для чтения старых БД.
+ * Ключи, которые остаются в реестре ради старых БД, но больше не читаются кодом (k5954):
+ * значение принимается и валидируется, health-check и панель показывают «устарел».
+ * Причины и потребители - один источник правды: settings-audit.mjs.
  */
-const DEPRECATED_SETTING_KEYS = new Set(['agentCannotChangeSettings']);
+const DEPRECATED_SETTING_KEYS = new Set(Object.keys(DEPRECATED_SETTINGS));
 
 /** Длина предпросмотра значения: таблица читается глазами, а не парсится. */
 const VALUE_PREVIEW_LIMIT = 60;
@@ -368,7 +371,7 @@ export function settingsHealth(db) {
     }
     known.push(key);
   }
-  return { known, unknown, deprecated, invalid };
+  return { known, unknown, deprecated, invalid, deprecatedReasons: Object.fromEntries(deprecated.map((key) => [key, deprecatedSettingReason(key)])) };
 }
 
 // --- маркер полноты миграции (k4971) --------------------------------------

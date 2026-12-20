@@ -20,6 +20,7 @@ import { cardTimeView, columnTimeView } from './board-time.js'
 import { countInProgress, visibleColumnCards } from '../board-data.js'
 import { epicTone } from './epic-color.js'
 import { StateView, STATES_CSS } from './states.jsx'
+import { isDeprecatedSetting } from '../../lib/store/settings-audit.mjs'
 import { createTransport } from '../transport.js'
 import { readUiPrefs, toggledFlag, updateUiPrefs } from '../ui-prefs.js'
 import { useBoardSource } from '../board-source.js'
@@ -51,13 +52,13 @@ const AUTO_LEVERS = Object.freeze([
   Object.freeze({ label: 'Авто-мерж ПР', key: 'release.autoMergePr' }),
   Object.freeze({ label: 'Авто-ретраи', key: 'automation.autoRetry' }),
   Object.freeze({ label: 'Failover модели', key: 'automation.failoverModels' }),
-])
+].filter((lever) => !isDeprecatedSetting(lever.key)))
 
 /** Переключатели тулбара: подпись -> ключ реестра настроек store. */
 const SWITCH_LEVERS = Object.freeze([
   Object.freeze({ title: 'Приём из Triage', key: 'board.intakeOpen', aria: 'Приём из Triage открыт' }),
   Object.freeze({ title: 'Ручной режим', key: 'flow.manualMode', aria: 'Ручной режим' }),
-])
+].filter((lever) => !isDeprecatedSetting(lever.key)))
 
 /** Колонка с действиями релиза (Pre-release) - по заголовку, как Done в card tools. */
 const PRE_RELEASE_TITLE = 'pre-release'

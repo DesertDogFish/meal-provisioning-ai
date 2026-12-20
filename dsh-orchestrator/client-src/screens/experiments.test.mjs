@@ -433,7 +433,7 @@ test('форма запуска: рычаг по умолчанию уходит
 
   await click(buttonByText(form, 'Запустить'))
   const startCall = calls.find((call) => call.tool === 'experimentStart')
-  assert.deepEqual(startCall.args, { ruleId: 'stages.required' })
+  assert.deepEqual(startCall.args, { ruleId: 'agents.maxSessionMinutes' })
   assert.equal(hostElement.querySelector('form.exp-start'), null)
 })
 

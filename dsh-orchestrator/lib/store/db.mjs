@@ -251,7 +251,8 @@ export function backupsDir(file) {
 /** Оставить BACKUP_KEEP самых свежих копий: имена - ISO-время, поэтому сортируются хронологически. */
 export function pruneBackups(dir, keep = BACKUP_KEEP) {
   const names = fs.readdirSync(dir).filter((name) => name.endsWith('.db')).sort().reverse();
-  const removed = names.slice(keep);
+  const limit = Number.isInteger(keep) && keep >= 1 ? keep : BACKUP_KEEP;
+  const removed = names.slice(limit);
   for (const name of removed) fs.rmSync(path.join(dir, name), { force: true });
   return { kept: names.length - removed.length, removed: removed.length };
 }
@@ -260,12 +261,12 @@ export function pruneBackups(dir, keep = BACKUP_KEEP) {
  * Копия БД перед миграцией: VACUUM INTO даёт консистентный снимок и учитывает WAL,
  * в отличие от копирования файла на живой БД. Окно копий - BACKUP_KEEP.
  */
-export function backupDatabase(db, file) {
+export function backupDatabase(db, file, { keep = BACKUP_KEEP } = {}) {
   const dir = backupsDir(file);
   fs.mkdirSync(dir, { recursive: true });
   const target = path.join(dir, `${nowIso().replace(/[:.]/g, '-')}.db`);
   db.prepare('VACUUM INTO ?').run(target);
-  pruneBackups(dir);
+  pruneBackups(dir, keep);
   return target;
 }
 

@@ -714,15 +714,16 @@ test('settings отдаёт дерево ключей, секреты - марк
 
 test('settings: реестр S6 объединяет store, колонки и процесс с источниками', async () => {
   await withRoutes(async ({ routes, store }) => {
-    store.settings.set('board.theme', 'light')
+    // k5954: board.theme устарел (readonly) - живой select проверяем на board.mode.
+    store.settings.set('board.mode', 'release')
     store.settings.set('git.token', 'super-secret-token')
     const { status, body } = await call(routes, SETTINGS)
     assert.equal(status, 200)
-    assert.equal(body.settings.board.theme, 'light')
+    assert.equal(body.settings.board.mode, 'release')
 
     const byKey = new Map(body.registry.map((entry) => [entry.key, entry]))
-    const theme = byKey.get('board.theme')
-    assert.deepEqual([theme.source, theme.type, theme.section, theme.editable], ['store', 'select', 'board', true])
+    const mode = byKey.get('board.mode')
+    assert.deepEqual([mode.source, mode.type, mode.section, mode.editable], ['store', 'select', 'board', true])
     assert.deepEqual(byKey.get('git.token').value, { set: true })
     assert.equal(JSON.stringify(body).includes('super-secret-token'), false)
 
@@ -825,14 +826,14 @@ test('sectionOfSettingKey: store-ключи получают вкладку, н�
 
 test('settings/change меняет значение, невалидное и неизвестное - отказ без записи', async () => {
   await withRoutes(async ({ routes, store }) => {
-    const changed = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'board.theme', value: 'dark' } })
+    const changed = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'board.mode', value: 'release' } })
     assert.equal(changed.status, 200)
     assert.equal(changed.body.ok, true)
-    assert.equal(store.settings.get('board.theme'), 'dark')
-    const invalid = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'board.theme', value: 'neon' } })
+    assert.equal(store.settings.get('board.mode'), 'release')
+    const invalid = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'board.mode', value: 'neon' } })
     assert.equal(invalid.status, 400)
     assert.equal(invalid.body.code, 'INVALID_SETTING')
-    assert.equal(store.settings.get('board.theme'), 'dark')
+    assert.equal(store.settings.get('board.mode'), 'release')
     const unknown = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'nope.key', value: 1 } })
     assert.equal(unknown.status, 400)
     assert.equal(store.settings.has('nope.key'), false)

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { DEFAULT_BUSY_TIMEOUT_MS, backupDatabase } from '../store/db.mjs';
+import { BACKUP_KEEP, DEFAULT_BUSY_TIMEOUT_MS, backupDatabase } from '../store/db.mjs';
 import { EVENT_ACTORS } from '../store/events.mjs';
 import { pruneEvents, retentionReport } from '../store/prune.mjs';
 
@@ -78,14 +78,17 @@ export function createMaintenanceTools({ store, actor = 'lead', root } = {}) {
    * с окном BACKUP_KEEP самых свежих копий. Возвращается путь снимка: в UI он не попадает.
    */
   const backupCreate = () => {
+    // k5954: окно копий - storage.backupKeep из store; мусор/пусто - дефолт BACKUP_KEEP.
+    const rawKeep = Number(store.settings.get('storage.backupKeep', BACKUP_KEEP));
+    const keep = Number.isInteger(rawKeep) && rawKeep >= 1 ? rawKeep : BACKUP_KEEP;
     const db = openMaintenanceDb(store.file);
     let file;
     try {
-      file = backupDatabase(db, store.file);
+      file = backupDatabase(db, store.file, { keep });
     } finally {
       db.close();
     }
-    return { ok: true, path: file, sizeBytes: fs.statSync(file).size };
+    return { ok: true, path: file, sizeBytes: fs.statSync(file).size, keep };
   };
 
   /**

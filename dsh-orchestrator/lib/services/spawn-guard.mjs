@@ -27,7 +27,7 @@ import { readJournalTexts } from './iteration-journal.mjs';
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from '../guard/lib/review-first.mjs'; 
 import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.mjs';
 import { cardCategory, categorySource, ciRepairContext, isCiGateRepairCard, isProcessCard, isUiCard, processWipIssue } from '../guard/lib/process-card.mjs';
-import { CI_RESERVE_FILE, poolOverflow } from '../guard/lib/ci-reserve.mjs'; 
+import { ciReserveConfig, poolOverflow } from '../guard/lib/ci-reserve.mjs'; 
 import { ciRedDecision } from '../process/ci-red.mjs';
 import { readCiStatus } from '../process/ci-status.mjs'; 
 import { LOCAL_QUEUE_FILE, readLocalQueue } from '../guard/lib/local-queue.mjs';
@@ -417,11 +417,12 @@ if (board) {
   if (wip.length >= poolInfo.pool.size && !/^review/i.test(agent)) {
     // k3964: тот же потолок, что у guard: сверх пула не больше pool.size (CI-резерв).
     // Карточка войдёт в c2 после старта, поэтому считаем wip.length + 1.
-    const cap = poolOverflow({ inProgress: wip.length + 1, poolSize: poolInfo.pool.size });
+    const reserveConfig = ciReserveConfig(loadProcessConfig()?.pool?.ciReserve);
+    const cap = poolOverflow({ inProgress: wip.length + 1, poolSize: poolInfo.pool.size, reserve: reserveConfig });
     if (repairBypass && !cap.over) {
       console.log(`в работе ${wip.length} карточка(и) (${wip.map((x) => x.id).join(', ')}): CI/гейт-карточка ${card}, лимит ${poolInfo.pool.size} кодера не применяется (в работе только починка CI/гейтов: ${repairInWork}), сверх пула ${cap.excess}/${cap.reserveMax} (CI-резерв)`);
     } else if (repairBypass) {
-      fails.push(`в работе ${wip.length} карточка(и) (${wip.map((x) => x.id).join(', ')}): сверх пула ${cap.excess} > CI-резерва ${cap.reserveMax} - больше пула+резерва кодеров не поднять (журнал: ${CI_RESERVE_FILE})`);
+      fails.push(`в работе ${wip.length} карточка(и) (${wip.map((x) => x.id).join(', ')}): сверх пула ${cap.excess} > CI-резерва ${cap.reserveMax} - больше пула+резерва кодеров не поднять (журнал: ${reserveConfig.journal})`);
     } else {
       fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит ${poolInfo.pool.size} кодера (пул)`);
     }

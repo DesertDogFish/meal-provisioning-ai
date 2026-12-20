@@ -23,7 +23,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { parsePool, parseShortfallReason, poolLine, poolModelLoad, poolShortfall } from './lib/coder-pool.mjs';
 import { readSessionFile } from '../session-files.mjs';
-import { gateConfig, poolConfig, workerSettingsConfig } from '../session-settings.mjs';
+import { gateConfig, loadProcessConfig, poolConfig, workerSettingsConfig } from '../session-settings.mjs';
 import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
 import { buildProblemHelp, renderProblemHelp } from './lib/problem-help.mjs';
 import { dashboardProblems } from '../dashboard-sections.mjs';
@@ -61,7 +61,7 @@ import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
-import { CI_RESERVE_FILE, parseReserve, poolOverflow, reserveProblems } from './lib/ci-reserve.mjs';
+import { ciReserveConfig, parseReserve, poolOverflow, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, normalizeWorktree, readLeases } from '../worktree-lease.mjs';
 import { parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './lib/worktree-sync.mjs';
 import { tmpHygiene } from './lib/tmp-clean.mjs';
@@ -151,6 +151,8 @@ const rawJournal = readMetricsRawJournal();
 const gatesConfig = (() => {
   try { return JSON.parse(gateConfig().text ?? '{}'); } catch { return {}; }
 })();
+// k5954: pool.ciReserve (enabled/journal) - один раз на прогон guard.
+const reserveConfig = ciReserveConfig(loadProcessConfig()?.pool?.ciReserve);
 
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
 
@@ -735,22 +737,22 @@ if (board) {
     if (inProgress.length > wipPool.pool.size) {
       const wipRepair = ciRepairContext(board.cards || []);
       // k3964: потолок сверх пула - один владелец (ci-reserve.poolOverflow), числа прежние.
-      const cap = poolOverflow({ inProgress: inProgress.length, poolSize: wipPool.pool.size });
+      const cap = poolOverflow({ inProgress: inProgress.length, poolSize: wipPool.pool.size, reserve: reserveConfig });
       if (wipRepair.repairOnly && !cap.over) {
         ok.push(`WIP: карточек In Progress ${inProgress.length} > пула ${wipPool.pool.size} (${inProgress.map((c) => c.id).join(', ')}), но в работе только починка CI/гейтов — лимит пула не применяется, сверх пула ${cap.excess}/${cap.reserveMax} (CI-резерв, k3576)`);
       } else if (wipRepair.repairOnly) {
-        add('WIP', `карточек In Progress ${inProgress.length}: сверх пула ${cap.excess} > CI-резерва ${cap.reserveMax}`, `дождись мержа/пуша или закрой лишние CI-карточки: журнал — ${CI_RESERVE_FILE}`);
+        add('WIP', `карточек In Progress ${inProgress.length}: сверх пула ${cap.excess} > CI-резерва ${cap.reserveMax}`, `дождись мержа/пуша или закрой лишние CI-карточки: журнал — ${reserveConfig.journal}`);
       } else {
         add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_SRC} size=${wipPool.pool.size})`);
       }
     }
   }
   // CI-резерв: журнал временного расширения пула (только CI-only карточки, не больше размера пула).
-  if (!ciMode && projectFs.existsSync(CI_RESERVE_FILE)) {
+  if (!ciMode && projectFs.existsSync(reserveConfig.journal)) {
     try {
-      const records = parseReserve(projectFs.readFileSync(CI_RESERVE_FILE, 'utf8'));
+      const records = parseReserve(projectFs.readFileSync(reserveConfig.journal, 'utf8'));
       const wipPool = parsePool(poolConfig().text);
-      const rps = reserveProblems({ records, cards: board.cards || [], pool: wipPool.pool });
+      const rps = reserveProblems({ records, cards: board.cards || [], pool: wipPool.pool, reserve: reserveConfig });
       for (const p of rps) add(p.rule, p.text, p.fix);
       if (!rps.length) ok.push(`CI-резерв: ${records.filter((r) => !r.releasedAt).length} активных в пределах пула ${wipPool.pool.size}`);
     } catch { /* битый журнал - проблема ниже по правилам */ }
