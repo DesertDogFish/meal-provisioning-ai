@@ -32,11 +32,12 @@ import { main as theoriesMain } from '../lib/services/theories.mjs';
 import { main as ciStatusMain } from '../lib/services/ci-status.mjs';
 import { runBypassCommand } from '../lib/cli/bypass-count.mjs';
 import { main as autoIterationMain } from '../lib/cli/auto-iteration-worker.mjs';
+import { main as stagesMain } from '../lib/cli/stages.mjs';
 import {
   BYPASS_ERROR_CODE, assertBypassAllowed, forbidBypassOf, importBypassRoute,
 } from '../lib/process/bypass.mjs';
 
-const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list|fix [--file/--out/--card/--event/--commit/--remove …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export | dsh-orchestrator auto-iteration [--store <db>] [--status | --requeue <id|card> | --next]';
+const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list|fix [--file/--out/--card/--event/--commit/--remove …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export | dsh-orchestrator auto-iteration [--store <db>] [--status | --requeue <id|card> | --next] | dsh-orchestrator stages backfill --card <id> [--dry-run] [--sessions-root <dir>]… [--session <id>]… [--store <db>] [--json]';
 
 /** guard для хука: код возврата без выхода (pre-push гоняет шаги после guard). */
 function guardExitCode(options) {
@@ -215,6 +216,13 @@ function main(argv = process.argv.slice(2)) {
   }
   if (command === 'ci-status') {
     process.exitCode = ciStatusMain([name, ...rest].filter(Boolean));
+    return;
+  }
+  if (command === 'stages') {
+    // k6010: backfill этапов - асинхронная команда (потоковое чтение сессий DSH); хуки остаются синхронными.
+    stagesMain([name, ...rest].filter((item) => item !== undefined))
+      .then((code) => { process.exitCode = code; })
+      .catch((error) => { console.error('stages: ' + (error?.message ?? error)); process.exitCode = 1; });
     return;
   }
   if (command === 'auto-iteration') {

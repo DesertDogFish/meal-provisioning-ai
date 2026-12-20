@@ -81,11 +81,14 @@ const INTERACTIVE_CMD = /(playwright|browser|curl\b|invoke-webrequest|http:\/\/l
 const STUDY_CMD = /(git\s+(status|diff|log|branch)|get-childitem|select-string|get-content|\brg\b)/i;
 const REPORT_CMD = /(git\s+(commit|push)|node\s+scripts\/(metric|slice|iteration-close|agent-timer)\.mjs\b)/i;
 
+/** Shell-инструменты: только у них аргументы (команда) влияют на этап. */
+export const SHELL_TOOL_NAMES = Object.freeze(['pwsh', 'bash', 'shell', 'run_shell', 'ops_bash']);
+
 /** Этап по имени инструмента и аргументам (команда shell определяет tests/gates/interactive). */
 export function stageForTool(name, args) {
   const tool = String(name ?? '').toLowerCase();
   if (Object.hasOwn(TOOL_STAGES, tool)) return TOOL_STAGES[tool];
-  if (['pwsh', 'bash', 'shell', 'run_shell', 'ops_bash'].includes(tool)) {
+  if (SHELL_TOOL_NAMES.includes(tool)) {
     const command = shellCommandOf(tool, args);
     if (!command) return 'other';
     if (TEST_COMMAND_RE.test(command)) return 'tests';
@@ -108,8 +111,10 @@ const eventTime = (event) => numberOrNull(event?.time);
  * Тайминги инструментов - из tool/ptc-dispatch-start -> tool/ptc-dispatch (а если
  * PTC-событий нет - из tool/call -> tool/result); остаток шага модели относится
  * к этапу первого инструмента шага (или other). Неизвестное - null, не ноль.
+ * from/to (epoch ms, k6010) обрезают этапы окном замера при backfill: интервалы и шаги
+ * вне окна не считаются, счётчики по-прежнему считаются по всем событиям.
  */
-export function projectSessionTrace(events = []) {
+export function projectSessionTrace(events = [], { from = null, to = null } = {}) {
   const list = [...(Array.isArray(events) ? events : [])]
     .filter((event) => event && typeof event.type === 'string')
     .sort((a, b) => (Number.isFinite(a.seq) && Number.isFinite(b.seq) ? a.seq - b.seq : 0));
@@ -161,12 +166,17 @@ export function projectSessionTrace(events = []) {
     }
   }
   // if ptc started but no matching dispatch until now - use start only, no duration.
+  // k6010: окно замера обрезает интервалы - backfill не приписывает замеру чужое время.
+  const clampStart = (time) => (Number.isFinite(time) && Number.isFinite(from) ? Math.max(time, from) : time);
+  const clampEnd = (time) => (Number.isFinite(time) && Number.isFinite(to) ? Math.min(time, to) : time);
   const intervals = toolIntervals
     .filter((item) => Number.isFinite(item.start) && Number.isFinite(item.end) && item.end >= item.start)
+    .map((item) => ({ ...item, start: clampStart(item.start), end: clampEnd(item.end) }))
+    .filter((item) => item.end > item.start)
     .sort((a, b) => a.start - b.start || a.end - b.end);
 
   const stepOpen = new Map();
-  const steps = [];
+  let steps = [];
   for (const event of list) {
     const data = event.data ?? {};
     const key = data.turn !== undefined && data.step !== undefined ? `${data.turn}:${data.step}` : null;
@@ -177,16 +187,16 @@ export function projectSessionTrace(events = []) {
     if (event.type === 'step/end' && key && stepOpen.has(key)) {
       const step = stepOpen.get(key);
       step.end = eventTime(event);
-      steps.push(step);
+      steps.push({ ...step, start: clampStart(step.start), end: clampEnd(step.end) });
       stepOpen.delete(key);
     }
   }
   const lastTime = eventTime(list[list.length - 1]);
   for (const step of stepOpen.values()) {
     if (step.end === null) step.end = lastTime;
-    if (step.start !== null && step.end !== null) steps.push(step);
+    if (step.start !== null && step.end !== null) steps.push({ ...step, start: clampStart(step.start), end: clampEnd(step.end) });
   }
-  steps.sort((a, b) => a.start - b.start);
+  steps = steps.filter((step) => step.end > step.start).sort((a, b) => a.start - b.start);
 
   const stages = [];
   const addStage = (name, sec) => {

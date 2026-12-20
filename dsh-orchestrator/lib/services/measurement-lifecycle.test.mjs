@@ -119,6 +119,20 @@ describe('projectSessionTrace', () => {
     assert.equal(trace.tokensOut, null);
     assert.equal(trace.rounds, null);
   });
+
+  it('k6010: окно замера обрезает этапы, счётчики остаются по всем событиям', () => {
+    const events = [
+      { type: 'turn/start', seq: 1, time: Date.parse(iso(0)), data: { turn: 1 } },
+      { type: 'step/start', seq: 2, time: Date.parse(iso(0)), data: { turn: 1, step: 1 } },
+      { type: 'tool/ptc-dispatch-start', seq: 3, time: Date.parse(iso(30)), data: { subCallId: 'c1', name: 'read', arguments: {} } },
+      { type: 'tool/ptc-dispatch', seq: 4, time: Date.parse(iso(180)), data: { subCallId: 'c1', name: 'read', arguments: {}, content: [] } },
+      { type: 'step/end', seq: 5, time: Date.parse(iso(180)), data: { turn: 1, step: 1 } },
+    ];
+    assert.equal(sumSeconds(projectSessionTrace(events).stages, 'study'), 180);
+    const trace = projectSessionTrace(events, { from: Date.parse(iso(60)), to: Date.parse(iso(120)) });
+    assert.equal(sumSeconds(trace.stages, 'study'), 60);
+    assert.equal(trace.rounds, 1, 'счётчики считаются по всем событиям, окно - только этапы');
+  });
 });
 
 describe('measurement lifecycle: один замер на работу', () => {
