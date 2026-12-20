@@ -55,7 +55,7 @@ describe('k6002: main', () => {
     let store = openStore({ file });
     store.autoIterationQueue.enqueue({ cardId: 'k1', doneAt: '2026-12-20T12:00:00.000Z' });
     const job = store.autoIterationQueue.claim({ workerId: 'w1', leaseMs: 60000 });
-    store.autoIterationQueue.block(job.id, { error: 'красный guard' });
+    store.autoIterationQueue.block(job.id, { workerId: 'w1', error: 'красный guard' });
     store.close();
 
     const status = output();

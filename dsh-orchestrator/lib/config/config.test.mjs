@@ -192,6 +192,28 @@ describe('lib/config: импорт и экспорт файла процесса
     assert.equal(exported.product.migrationPath, 'db/migration/');
   });
 
+  it('k6022: autoIteration.* идёт тем же путём импорта/экспорта', () => {
+    const root = temp();
+    write(root, PROCESS_CONFIG_FILE, {
+      autoIteration: { enabled: true, limit: 3, timeoutSec: 120, maxAttempts: 4, backoffSec: [10, 20] },
+    });
+    assert.equal(importProjectConfig({ root }).ok, true);
+    const loaded = loadProjectConfig({ root });
+    assert.equal(loaded.config.autoIteration.enabled, true);
+    assert.equal(loaded.config.autoIteration.timeoutSec, 120);
+    const exported = exportProjectConfig({ root }).config;
+    assert.deepEqual(exported.autoIteration, { enabled: true, limit: 3, timeoutSec: 120, maxAttempts: 4, backoffSec: [10, 20] });
+  });
+
+  it('k6022: невалидный autoIteration.limit отклоняется схемой до записи', () => {
+    const root = temp();
+    write(root, PROCESS_CONFIG_FILE, { autoIteration: { limit: 0 } });
+    const result = importProjectConfig({ root });
+    assert.equal(result.ok, false);
+    assert.match(result.message, /autoIteration\.limit/);
+    assert.equal(fs.existsSync(path.join(root, '.dsh', 'orchestrator.db')), false);
+  });
+
   it('k5980: невалидный product.testCommands отклоняется схемой до записи', () => {
     const root = temp();
     write(root, PROCESS_CONFIG_FILE, { product: { testCommands: [{ side: 'web', command: 'npm test' }] } });

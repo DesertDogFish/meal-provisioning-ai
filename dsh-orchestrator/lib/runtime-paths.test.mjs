@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { withProjectRoot } from './project-root.mjs';
 import {
   bundleArgs, bundleCommand, bundleModule, productCommand, productCoverageInclude, productMigrationPath,
   productMoneyPaths, productPrePush, productProjectName, productRulePaths, productScript, productScriptsDir,
@@ -39,6 +40,20 @@ test('productScript/productCommand: настроенный каталог и с�
   assert.equal(productScript('gate', { root, settings }), path.join(root, 'gate.mjs'));
   assert.equal(productScript('missing', { root, settings }), null);
   assert.equal(productCommand('gate', { root, settings }), 'node gate.mjs');
+});
+
+test('k6022: productScript ищет в корне проекта guard, а не в cwd', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'k6022-root-'));
+  try {
+    fs.mkdirSync(path.join(root, 'scripts'));
+    fs.writeFileSync(path.join(root, 'scripts', 'check-coverage-include.mjs'), 'export const root = 1;\n');
+    const fromRoot = withProjectRoot(root, () => productScript('check-coverage-include'));
+    assert.equal(fromRoot, path.join(root, 'scripts', 'check-coverage-include.mjs'));
+    assert.equal(productScript('check-coverage-include', { root }), fromRoot, 'явный корень даёт тот же файл');
+    assert.equal(path.dirname(path.dirname(fromRoot)), root, 'чужое дерево (cwd) не использовано');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('productPrePush: только имена из настройки, пустые и мусор отброшены', () => {

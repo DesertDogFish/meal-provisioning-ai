@@ -239,6 +239,12 @@ export const PROCESS_SETTING_KEYS = Object.freeze([
   'liteWork.maxLines',
   'agents.maxSessionMinutes',
   'agents.maxWorkersWarn',
+  // k6022: автозакрытие Done-итераций переносится export/import как остальные секции.
+  'autoIteration.enabled',
+  'autoIteration.limit',
+  'autoIteration.timeoutSec',
+  'autoIteration.maxAttempts',
+  'autoIteration.backoffSec',
   'ownerApprovals.enabled',
   'ownerApprovals.by',
   'ownerApprovals.since',

@@ -187,6 +187,38 @@ describe('k6002: supervisor', () => {
     assert.equal(store.autoIterationQueue.list().length, 1);
   });
 
+  it('ошибка запуска воркера: backoff и лимит попыток, а не ретрай каждый тик', () => {
+    doneCard('ke');
+    store.settings.set('autoIteration.maxAttempts', 2);
+    const timers = timerControl();
+    let child = fakeChild(11);
+    let clockNow = at(1);
+    const { supervisor } = makeSupervisor({ spawn: () => child, timers, clock: () => clockNow });
+    const first = supervisor.run({ store, root: dir });
+    assert.equal(first.spawned, true);
+    child.emit('error', new Error('spawn ENOENT'));
+    const failed = store.autoIterationQueue.get(first.jobId);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.attempts, 1);
+    assert.equal(failed.workerId, null);
+    assert.equal(Date.parse(failed.nextAttemptAt) - clockNow.getTime(), 60000);
+    assert.equal(timers.timers[0].cleared, true, 'таймер снят');
+    assert.equal(supervisor.run({ store, root: dir }).spawned, false, 'до backoff повтора нет');
+
+    clockNow = new Date(Date.parse(failed.nextAttemptAt) + 1000);
+    child = fakeChild(12);
+    const second = supervisor.run({ store, root: dir });
+    assert.equal(second.spawned, true);
+    assert.equal(second.jobId, first.jobId);
+    child.emit('error', new Error('spawn ENOENT'));
+    const blocked = store.autoIterationQueue.get(first.jobId);
+    assert.equal(blocked.status, 'blocked', 'лимит попыток исчерпан');
+    assert.equal(blocked.attempts, 2);
+    assert.match(blocked.lastError, /не запустился/);
+    clockNow = new Date(Date.parse(blocked.updatedAt) + 3600000);
+    assert.equal(supervisor.run({ store, root: dir }).spawned, false, 'blocked сам не повторяется');
+  });
+
   it('dispose: таймер снят, живой воркер убит', () => {
     doneCard('kd');
     const { supervisor, timers, killed } = makeSupervisor({ spawn: () => fakeChild(99) });

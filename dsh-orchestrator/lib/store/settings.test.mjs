@@ -54,6 +54,17 @@ describe('реестр settings: настройки процесса (k5877)', (
   });
 });
 
+describe('реестр settings: autoIteration.* (k6022)', () => {
+  it('ключи автозакрытия итераций переносятся export/import', () => {
+    for (const key of [
+      'autoIteration.enabled', 'autoIteration.limit', 'autoIteration.timeoutSec',
+      'autoIteration.maxAttempts', 'autoIteration.backoffSec',
+    ]) {
+      assert.ok(PROCESS_SETTING_KEYS.includes(key), key);
+    }
+  });
+});
+
 describe('реестр settings: product.* раскладка продукта (k5980)', () => {
   it('списки путей и include - массивы строк, одиночная строка отклоняется', () => {
     for (const key of ['product.sourcePrefixes', 'product.moneyPaths', 'product.rulePaths', 'product.typecheckInclude', 'product.coverageInclude']) {

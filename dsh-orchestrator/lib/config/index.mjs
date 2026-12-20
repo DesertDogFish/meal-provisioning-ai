@@ -27,7 +27,7 @@ export const LEGACY_CONFIG_FILE = PROCESS_CONFIG_FILE;
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Секции конфига, которые живут в settings store: процесс плюс пути журналов итерации. */
-const CONFIG_SECTIONS = new Set(['pool', 'workers', 'gates', 'liteWork', 'agents', 'ownerApprovals', 'journals', 'product']);
+const CONFIG_SECTIONS = new Set(['pool', 'workers', 'gates', 'liteWork', 'agents', 'autoIteration', 'ownerApprovals', 'journals', 'product']);
 
 /** Глубокий merge слоёв: объекты сливаются по ключам, массивы и скаляры заменяются целиком. */
 export function mergeConfig(...layers) {

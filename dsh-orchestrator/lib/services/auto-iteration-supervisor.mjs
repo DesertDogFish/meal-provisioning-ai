@@ -141,7 +141,7 @@ export function createAutoIterationSupervisor({
     if (!current || current.status !== 'running' || current.workerId !== workerId) return current;
     if (current.attempts >= settings.maxAttempts) {
       store.autoIterationQueue.block(job.id, {
-        error: message + ' · попыток ' + current.attempts + ' - нужен ручной requeue', now,
+        workerId, error: message + ' · попыток ' + current.attempts + ' - нужен ручной requeue', now,
       });
     } else {
       const next = nextAttemptAt({ now, attempts: current.attempts, backoffSec: settings.backoffSec });
@@ -201,7 +201,12 @@ export function createAutoIterationSupervisor({
     });
     child.on('error', (error) => {
       if (state.settled) return;
-      store.autoIterationQueue.release(job.id, { workerId, error: bounded(error?.message ?? error), now: clock() });
+      // k6022: процесс не запустился - это сбой попытки, а не «spawn не дошёл»:
+      // backoff и лимит попыток, иначе постоянная ошибка ретраится каждый тик вечно.
+      settleFailure({
+        store, job, workerId, settings, now: clock(),
+        message: 'воркер задания ' + job.id + ' не запустился: ' + bounded(error?.message ?? error),
+      });
       settle();
     });
     return { enabled: true, spawned: true, jobId: job.id, enqueued: queued.enqueued.length };

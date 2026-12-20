@@ -1509,12 +1509,15 @@ if (!knowledgeArchived && projectFs.existsSync(cyc) && readJournals().retroText 
   }
 }
 
+// k6022: корень guard - явный аргумент product.*: настройки продукта не зависят от cwd процесса.
+const guardRoot = projectRoot();
+
 try {
   const status = projectExecFileSync('git', ['status', '--porcelain=v1'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   // [AMDRU?]: U — конфликт слияния, ?? — неотслеживаемый файл. Без «?» свежие файлы агента
   // (ещё не git add) не считались кодом, и проверка дерева их не видела — найденный дефект.
   // k5980: каталоги кода - настройки продукта (sourcePrefixes + scriptsDir), не литералы.
-  const codeDirs = [...new Set([...productSourcePrefixes(), productScriptsDir()]
+  const codeDirs = [...new Set([...productSourcePrefixes({ root: guardRoot }), productScriptsDir({ root: guardRoot })]
     .map((dir) => String(dir).replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''))
     .filter(Boolean))];
   const codeRe = codeDirs.length
@@ -1569,10 +1572,10 @@ try {
 // Раньше это проверял только CI (шаг Coverage include check): коммит и пуш проходили локально,
 // а CI падал после отправки. Теперь ловит guard (pre-commit) и pre-push хук.
 // k5980: какие конфиги покрытия проверять - product.coverageInclude; пустой список отключает проверку.
-const coverageIncludeFiles = productCoverageInclude().filter((file) => projectFs.existsSync(file));
-const coverageIncludeCheck = coverageIncludeFiles.length ? productScript('check-coverage-include') : null;
+const coverageIncludeFiles = productCoverageInclude({ root: guardRoot }).filter((file) => projectFs.existsSync(file));
+const coverageIncludeCheck = coverageIncludeFiles.length ? productScript('check-coverage-include', { root: guardRoot }) : null;
 if (coverageIncludeCheck) {
-  const coverageCheckCommand = productCommand('check-coverage-include') || 'продуктовая проверка coverage-include';
+  const coverageCheckCommand = productCommand('check-coverage-include', { root: guardRoot }) || 'продуктовая проверка coverage-include';
   try {
     projectExecFileSync('node', [coverageIncludeCheck], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     ok.push('coverage-include: файлы продукта в coverage.include (' + coverageIncludeFiles.join(', ') + ') (BL-34)');
