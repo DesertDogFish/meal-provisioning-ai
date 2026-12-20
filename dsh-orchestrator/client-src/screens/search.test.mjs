@@ -78,6 +78,19 @@ const key = (name) => act(() => { input().dispatchEvent(new window.KeyboardEvent
 /** Проскроллить дебаунс и микрозадачи: реальные таймеры, задержки в тестах короткие. */
 const settle = (ms = 20) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)) })
 
+/**
+ * Двигает подменённые таймеры шагами по 1 мс, пока условие не станет истинным.
+ * Возвращает число прошедших миллисекунд или null, если за потолок условие не наступило.
+ */
+async function advanceUntil(timers, condition, limitMs) {
+  let elapsed = 0
+  while (elapsed < limitMs && !condition()) {
+    await act(async () => { timers.tick(1) })
+    elapsed += 1
+  }
+  return condition() ? elapsed : null
+}
+
 test('разметка: combobox, иконка; очистка и список появляются с вводом', async () => {
   const view = await mount(fakeTransport())
   assert.equal(input().getAttribute('aria-label'), 'Глобальный поиск карточек')
@@ -167,15 +180,18 @@ test('состояния списка: загрузка, пусто, ошибк�
   }
 })
 
-test('дебаунс: один вызов через задержку после последнего символа', async () => {
+test('дебаунс: один вызов через задержку после последнего символа', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const transport = fakeTransport()
   const view = await mount(transport, { debounceMs: 30 })
+  t.after(() => view.unmount())
   type('k5')
-  await settle(10)
+  await act(async () => { t.mock.timers.tick(29) })
   type('k51')
-  await settle(10)
-  assert.equal(transport.calls.length, 0)
-  await settle(40)
+  assert.deepEqual(transport.calls, [], 'ввод не вызывает поиск синхронно')
+  const elapsed = await advanceUntil(t.mock.timers, () => transport.calls.length > 0, 100)
+  assert.equal(elapsed, 30, 'вызов отложен ровно на debounceMs после последнего ввода')
   assert.deepEqual(transport.calls.map((call) => call.args.query), ['k51'])
-  await view.unmount()
+  await act(async () => { t.mock.timers.tick(100) })
+  assert.deepEqual(transport.calls.map((call) => call.args.query), ['k51'], 'после ответа повторных вызовов нет')
 })
