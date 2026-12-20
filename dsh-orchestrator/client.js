@@ -7751,9 +7751,9 @@ function SidebarBoard({ board, settings, transport, onReload, refreshing = false
   const finished = FINISHED_TITLES.map((title) => columnByTitle(columns, title)).filter(Boolean);
   const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE, "todo"].includes(String(column.title).trim().toLowerCase()));
   const flags = columnFlags(columns);
-  const { children: epics, childIds } = epicIndex(cards, columns);
+  const { children: epics } = epicIndex(cards, columns);
   const cardsOf = (id) => cards.filter((card) => card.columnId === id);
-  const shownCards = (id) => cardsOf(id).filter((card) => !childIds.has(card.id));
+  const shownCards = (id) => visibleColumnCards(cardsOf(id), epics);
   const [open, setOpen] = (0, import_react20.useState)(null);
   const [tab, setTab] = (0, import_react20.useState)(null);
   const [pending, setPending] = (0, import_react20.useState)(null);

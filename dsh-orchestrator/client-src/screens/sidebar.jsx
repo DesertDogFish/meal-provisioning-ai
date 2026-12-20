@@ -20,7 +20,7 @@ import { TooltipLayer } from './components.jsx'
 import { columnFlags, epicIndex, progressOf } from './epic.jsx'
 import { epicTone } from './epic-color.js'
 import { createTransport } from '../transport.js'
-import { columnCounts } from '../board-data.js'
+import { columnCounts, visibleColumnCards } from '../board-data.js'
 import { useBoardSource } from '../board-source.js'
 import SIDEBAR_CSS from '../styles/sidebar-css.js'
 
@@ -276,10 +276,11 @@ function SidebarBoard({ board, settings, transport, onReload, refreshing = false
   const finished = FINISHED_TITLES.map((title) => columnByTitle(columns, title)).filter(Boolean)
   const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE, 'todo'].includes(String(column.title).trim().toLowerCase()))
   const flags = columnFlags(columns)
-  // Эпики (parent из store): дети не дублируются отдельными карточками, а раскрываются под родителем.
-  const { children: epics, childIds } = epicIndex(cards, columns)
+  // Эпики (parent из store): дети раскрываются под родителем в его колонке.
+  const { children: epics } = epicIndex(cards, columns)
   const cardsOf = (id) => cards.filter((card) => card.columnId === id)
-  const shownCards = (id) => cardsOf(id).filter((card) => !childIds.has(card.id))
+  // Общий с Доской состав: ребёнок из колонки родителя живёт в его стеке, из чужой - остаётся своей карточкой.
+  const shownCards = (id) => visibleColumnCards(cardsOf(id), epics)
   const [open, setOpen] = useState(null)
   const [tab, setTab] = useState(null)
   const [pending, setPending] = useState(null)
