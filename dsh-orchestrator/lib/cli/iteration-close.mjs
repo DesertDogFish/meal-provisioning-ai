@@ -45,7 +45,7 @@ import { guardOutcome, journalFiles, nextIterationNumber, recordRetro, rollbackI
 import { poolBranch } from '../session-settings.mjs';
 import { readJournalTexts } from '../services/iteration-journal.mjs';
 import {
-  MEASURED_VALUE_FIELDS, manualFieldError, measuredFieldValues, metricsForCard,
+  MEASURED_VALUE_FIELDS, gateStageCount, gatesRetroLine, gatesValue, manualFieldError, measuredFieldValues, metricsForCard,
 } from '../services/iteration-metrics.mjs';
 import { bundleArgs, bundleCommand } from '../runtime-paths.mjs';
 
@@ -70,7 +70,9 @@ if (!card || !retro) {
 }
 // k5891: t-code/t-review/rounds/gates считаются из закрытых замеров store,
 // ручной ввод этих обязательных полей не принимается.
+// k6021: --gates 0 проверяется после чтения замера: без замера это законный ноль.
 for (const key of MEASURED_VALUE_FIELDS) {
+  if (key === 'gates') continue;
   if (get(key).trim()) {
     console.error(manualFieldError(key));
     process.exit(4);
@@ -298,6 +300,11 @@ if (reviewNa) {
   }
   na.set('t-review', reviewNa);
 }
+// k6021: гейты причиной не заменяются - 0 пишет правило «гейтов не было», а не --na.
+if (na.has('gates')) {
+  console.error(describeProblem({ field: 'gates', code: 'gates-na-forbidden' }));
+  process.exit(4);
+}
 
 let rawRecords = [];
 try { rawRecords = parseRawRecords(fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
@@ -327,6 +334,14 @@ try {
 }
 const stagesOfCard = stagesForCard(rawRecords, card);
 const hasMeasuredStages = measured.stageEntries.length > 0;
+// k6021: гейты - из замера; карточка без замера и без stage-записей gates получает 0
+// («гейтов не было»), а пометка уходит в ретро. Ручной --gates 0 допустим только тут.
+const gates = gatesValue(measured, { rawGateStages: gateStageCount(stagesOfCard) });
+const manualGates = get('gates').trim();
+if (manualGates && !(manualGates === '0' && gates.source === 'no-measurement')) {
+  console.error(manualFieldError('gates'));
+  process.exit(4);
+}
 let stagesApproval = null;
 // k6010: явный --stages-na - тоже повод проверить разрешение владельца: у legacy-замеров
 // этапы могут быть частично, а guard всё равно считает их work_unknown.
@@ -433,7 +448,8 @@ const stagesNaLines = stagesNaReason
 const appliedNow = appliedInIterations(feedbackRows, { iterations: [iteration], cardMap: feedbackCardMap });
 const feedbackLine = `\n- Фидбек: применено за итерацию ${iteration}: ${appliedNow.length}${appliedNow.length ? ` (${appliedNow.map((r) => `#${r.n} → ${r.card}`).join(', ')})` : ''}\n`;
 // k5842: тело ретро пишется в store (retros), а tasks/retro-log.md получает его рендер.
-const retroBody = `${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine;
+const gatesLine = gatesRetroLine(gates.source);
+const retroBody = `${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine + (gatesLine ? gatesLine + '\n' : '');
 const retroEntry = { iteration: String(iteration), card, lesson: retroBody, ts: new Date().toISOString() };
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${renderRetroEntry(retroEntry)}`);
 else {

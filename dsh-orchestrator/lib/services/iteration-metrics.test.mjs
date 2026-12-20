@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { openStore, renderMetricRow } from '../store/index.mjs';
 import { closeIteration } from './iteration.mjs';
 import {
-  MEASURED_VALUE_FIELDS, measuredFieldValues, metricsForCard, stageTotals,
+  GATES_NOT_RUN_NOTE, MEASURED_VALUE_FIELDS, gatesRetroLine, gatesValue, measuredFieldValues, metricsForCard, stageTotals,
 } from './iteration-metrics.mjs';
 
 let dir;
@@ -74,6 +74,36 @@ describe('metricsForCard', () => {
     assert.equal(m.rounds, null);
     assert.equal(m.gates, null);
     assert.deepEqual(MEASURED_VALUE_FIELDS.map((key) => measuredFieldValues(m)[key].startsWith('нет данных:')), [true, true, true, true]);
+  });
+
+  it('k6021: карточка без замера - гейтов не было: 0 и пометка в ретро', () => {
+    const m = metricsForCard(store, 'k1');
+    assert.deepEqual(gatesValue(m), { value: '0', source: 'no-measurement' });
+    assert.equal(gatesRetroLine(gatesValue(m).source), '- Гейты: ' + GATES_NOT_RUN_NOTE + ' (gates 0)');
+    assert.equal(measuredFieldValues(m).gates.startsWith('нет данных:'), true, 'сам замер по-прежнему null');
+  });
+
+  it('k6021: stage-записи gates без замера - их число, а не 0', () => {
+    const m = metricsForCard(store, 'k1');
+    assert.deepEqual(gatesValue(m, { rawGateStages: 2 }), { value: '2', source: 'raw-stages' });
+  });
+
+  it('k6021: карточка с замером без gates по-прежнему требует stage', () => {
+    store.measurements.add({
+      cardId: 'k1', agent: 'coder-1d', model: 'sub/model', startTs: T0, finishTs: at(10), estimateMin: 10, complexity: 2,
+    });
+    const m = metricsForCard(store, 'k1');
+    assert.equal(m.gates, null);
+    assert.deepEqual(gatesValue(m, { rawGateStages: 2 }), { value: 'нет данных: гейты не сняты замером', source: 'measurement' });
+    assert.equal(gatesRetroLine(gatesValue(m).source), '');
+  });
+
+  it('k6021: замер с этапами gates - число из замера', () => {
+    store.measurements.add({
+      cardId: 'k1', agent: 'coder-1d', model: 'sub/model', startTs: T0, finishTs: at(10), estimateMin: 10, complexity: 2,
+      stages: [{ name: 'implement', sec: 540 }, { name: 'gates', sec: 60 }], stagesSource: 'hooks',
+    });
+    assert.deepEqual(gatesValue(metricsForCard(store, 'k1')), { value: '1', source: 'measurement' });
   });
 
   it('stageTotals суммирует этапы и блокеры', () => {

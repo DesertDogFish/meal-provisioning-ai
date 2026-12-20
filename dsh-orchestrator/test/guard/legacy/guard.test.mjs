@@ -594,8 +594,24 @@ describe('guard.mjs: этапы в метрике закрываемой ите�
     dir = null;
   });
 
-  const metricRow = (marker = '') => `| 2026-12-12 | k1 | 20 | 5 | 1 | 2 | 0 | 5 | 10 | PASS | проверка ${marker} |`;
+  const metricRow = (marker = '', gates = '2') => `| 2026-12-12 | k1 | 20 | 5 | 1 | ${gates} | 0 | 5 | 10 | PASS | проверка ${marker} |`;
   const appendMetric = (line) => fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), line + '\n', 'utf8');
+
+  it('k6021: gates 0 у закрываемой карточки → косяка нет', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: study 2 · итого 2]', '0'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(r.out).not.toMatch(/гейты заменены причиной/);
+    expect(has(r.out, 'метрика')).toBe(false);
+  });
+
+  it('k6021: gates заменены причиной → косяк', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: study 2 · итого 2]', 'нет данных: гейты не сняты замером'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(has(r.out, 'метрика')).toBe(true);
+    expect(r.out).toMatch(/гейты заменены причиной/);
+  });
 
   it('закрываемая карточка без этапов → косяк', () => {
     makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
