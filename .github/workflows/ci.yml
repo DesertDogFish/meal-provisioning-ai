@@ -650,11 +650,11 @@ jobs:
       - name: Dependency audit (BL-36)
         run: npm audit --omit=dev --audit-level=high
 
-      # Vulns-4 (tasks/frontend-dep-vulns.md подзадача 4): full report, NON-blocking.
+      # Vulns-4: full report, NON-blocking.
       # Выше гейт по high в прод-зависимостях. Здесь пишем в summary ВСЁ, включая
       # moderate и dev-only: пока `react-router` 6→7 не обновлён, прод-часть
       # (4 advisory, высокий ReDoS) остаётся — build из-за неё не ломаем,
-      # но и не прячем: разбор — задачами в tasks/ (AGENTS.md: CI).
+      # но и не прячем: разбор ведётся отдельной задачей процесса.
       - name: Dependency audit, full report (Vulns-4, non-blocking)
         continue-on-error: true
         run: |
@@ -752,7 +752,7 @@ jobs:
       - name: Check MD files (whitelist, BL-45)
         run: |
           set -euo pipefail
-          bad=$(git ls-files '*.md' | grep -vE '^(README\.md|ARCHITECTURE\.md|PLAN\.md|AGENTS\.md|backend/README\.md|skills/.*\.md|tasks/.*\.md|docs/.*\.md|scripts/.*\.md|provisions/design-pack/.*\.md|provisions/design-lab/.*\.md|provisions/orchestrator-panel/.*\.md|provisions/orchestrator-panel-app/.*\.md|plans/backlog\.md|plans/knownbugs\.md)$' || true)
+          bad=$(git ls-files '*.md' | grep -vE '^(README\.md|ARCHITECTURE\.md|PLAN\.md|AGENTS\.md|backend/README\.md|skills/.*\.md|docs/.*\.md|scripts/.*\.md|provisions/design-pack/.*\.md|provisions/design-lab/.*\.md|provisions/orchestrator-panel/.*\.md|provisions/orchestrator-panel-app/.*\.md|plans/backlog\.md|plans/knownbugs\.md)$' || true)
           if [ -n "$bad" ]; then
             echo "::error::MD-файлы вне белого списка (skills/docs-sync.md):"
             printf '%s\n' "$bad"
@@ -766,9 +766,6 @@ jobs:
           python3 - <<'PY'
           import re, pathlib, subprocess, sys
           files = subprocess.check_output(['git','ls-files','*.md'], text=True).splitlines()
-          # tasks/done/** - замороженный архив: относительные ссылки в нём не поддерживаются
-          # (skills/docs-sync.md: ссылки обновляются только в живых доках).
-          files = [f for f in files if not f.startswith('tasks/done/')]
           bad = []
           for f in files:
               p = pathlib.Path(f)

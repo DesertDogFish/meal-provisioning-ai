@@ -1,3 +1,0 @@
-{"at":"2026-12-16T15:17:30.420Z","event":"open","reason":"пуш придержан до CI-фикса (правило владельца): k4337 aa792e80 на ревью, k4377 в работе","blocker":"push/ci","author":"orchestrator"}
-{"at":"2026-12-16T21:49:15.427Z","event":"close","reason":"stale: все упомянутые карточки закрыты или отсутствуют (k4337: закрыта, k4377: закрыта), запись старше 4 ч","author":"orchestrator","stale":true}
-{"at":"2026-12-16T22:00:16.002Z","event":"open","reason":"CI красный: E2E shared stand (k3450); Review 4 при лимите 3 - кодеры нужны для CI-фикса","blocker":"push/ci","author":"orchestrator"}
