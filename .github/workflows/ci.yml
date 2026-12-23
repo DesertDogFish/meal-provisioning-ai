@@ -640,7 +640,7 @@ jobs:
       # k4383: кэш браузеров; на попадании - только apt-зависимости.
       # Суффикс набора движков в ключе: кэш стенда (chromium) не подменит шардам webkit.
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: pw-cache
         with:
           path: ~/.cache/ms-playwright
@@ -699,7 +699,7 @@ jobs:
       # k4383: кэш браузеров; на попадании - только apt-зависимости.
       # Суффикс -chromium: здесь один движок, общий ключ с шардами нельзя.
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: pw-cache
         with:
           path: ~/.cache/ms-playwright
